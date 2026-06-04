@@ -1,5 +1,5 @@
 """
-Minimal serial test: send a few angles to the Arduino (same line protocol as servo_serial.ino).
+Serial test for servo_serial.ino: pan/tilt pairs and detection "D" lines.
 Usage: python -m src.test_serial --port COM3
 """
 
@@ -13,7 +13,9 @@ import serial
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Send test angles over serial to Arduino servo sketch.")
+    parser = argparse.ArgumentParser(
+        description="Send pan,tilt lines and D events over serial (same protocol as track_servo)."
+    )
     parser.add_argument("--port", default="COM3", help="Serial port (e.g. COM3 on Windows, /dev/ttyUSB0 on Linux)")
     parser.add_argument("--baud", type=int, default=115200)
     args = parser.parse_args()
@@ -25,12 +27,17 @@ def main() -> int:
         print(f"Could not open {args.port}: {e}", file=sys.stderr)
         return 1
 
-    angles = [90, 45, 135, 90, 30, 150, 90]
-    for a in angles:
-        line = f"{int(a)}\n".encode("ascii")
+    pairs = [(90, 90), (45, 100), (135, 80), (90, 90)]
+    for pan, tilt in pairs:
+        line = f"{int(pan)},{int(tilt)}\n".encode("ascii")
         ser.write(line)
-        print(f"Sent {a}")
+        print(f"Sent {pan},{tilt}")
         time.sleep(1.0)
+
+    for i in range(3):
+        ser.write(b"D\n")
+        print(f"Sent D ({i + 1}/3)")
+        time.sleep(2.5)
 
     ser.close()
     return 0

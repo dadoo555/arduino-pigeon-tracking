@@ -1,6 +1,6 @@
 # Detecção de aves (YOLO) + pan com servo no Arduino Mega
 
-Pipeline: **webcam no PC → Python (OpenCV + Ultralytics YOLO) → porta serial USB → Arduino Mega → servo**.
+Pipeline: **webcam no PC → Python (OpenCV + Ultralytics YOLO) → porta serial USB → Arduino Mega → servos pan/tilt + LED** (ver [docs/ARDUINO_HARDWARE.md](docs/ARDUINO_HARDWARE.md)).
 
 O modelo padrão (`yolov8n.pt`, dataset COCO) expõe a classe genérica **`bird`**, não **“pomba”** como categoria separada. Afinas a **sensibilidade** em `src/config.yaml` (limiar de confiança, IoU, tamanho da caixa). Para **só pombas**, precisas de um **modelo treinado** com essa classe (ver secção abaixo).
 
@@ -13,9 +13,13 @@ O modelo padrão (`yolov8n.pt`, dataset COCO) expõe a classe genérica **`bird`
 | `yolo.augment` | `yolo` | `true` = augmentação no teste (TTA), um pouco melhor em casos difíceis, **~2× mais lento**. |
 | `yolo.iou` | `yolo` | Limiar NMS para caixas sobrepostas; valores mais **baixos** fundem mais duplicados. |
 | `yolo.max_det` | `yolo` | Teto de deteções brutas por frame (podes subir se houver muitas aves pequenas). |
+| `tracking.max_infer_hz` | `tracking` | Teto de **inferências YOLO por segundo** (`0` = cada frame da câmara). Valores **2–4** costumam chegar para pombas e aliviam CPU; a janela de vídeo continua fluida, reutiliza-se a última deteção entre inferências. |
 | `tracking.min_area_ratio` | `tracking` | **Demasiado alto** remove aves **pequenas no quadro**. Desce (ex. `0.0002`–`0.0005`) se estiveres a perder alvos ao longe. |
 | `tracking.max_area_ratio` | `tracking` | Se **> 0** (ex. `0.9`), ignora caixas gigantes (útil contra artefactos quase a ecrã inteiro). `0` = desligado. |
-| `servo.deadband_degrees` / `ema_alpha` | `servo` | Afetam **só o movimento** do servo (tremor / suavidade), não a deteção. |
+| `servo.deadband_degrees` / `ema_alpha` | `servo` | Afetam **só o movimento** dos servos pan/tilt (tremor / suavidade), não a deteção. |
+| `servo.invert` / `tilt_*` / `invert_tilt` | `servo` | Mapeamento horizontal (pan) e vertical (tilt) para os ângulos enviados ao Mega. |
+| `detection.cooldown_seconds` | `detection` | Intervalo mínimo entre linhas `D` com alvo visível. |
+| `detection.servo_settle_ms` | `detection` | Tempo mínimo **após o último** envio serial `pan,tilt` antes de enviar `D` (servo assentar antes do “jato”). `0` = comportamento antigo (sem espera extra). |
 
 Ajusta sobretudo **`confidence`**, **`imgsz`** e **`min_area_ratio`** até o comportamento na tua cena ficar estável.
 
@@ -48,8 +52,7 @@ Sem modelo dedicado, **`bird`** continua a ser o melhor substituto genérico no 
 ## Requisitos
 
 - Python 3.10+ recomendado
-- Arduino Mega com sketch em `arduino/servo_serial/servo_serial.ino`
-- Servo no pino **9** (alterável no `.ino` em `SERVO_PIN`)
+- Arduino Mega com sketch em `arduino/servo_serial/servo_serial.ino` — dois servos (pan **9**, tilt **10**), LED no **7** (alterável no `.ino`); ver **[docs/ARDUINO_HARDWARE.md](docs/ARDUINO_HARDWARE.md)**
 - Cabo USB entre PC e Mega
 
 ### Ligação dos fios (preto, vermelho, amarelo)
@@ -60,13 +63,13 @@ Na maior parte dos servos de hobby (ex. SG90), a convenção é:
 |-----|--------|----------------------|
 | **Vermelho** | Alimentação **+** (típico **5 V** ou o que o servo pedir no datasheet) | **5 V** do Mega *só* para servos muito pequenos e testes; com servo maior usa **fonte 5 V externa** ao **+** do servo |
 | **Preto** | **GND** (terra) | **GND** (qualquer pin `GND` do Mega) — **obrigatório** GND comum se usares fonte externa |
-| **Amarelo** (ou laranja/branco) | **Sinal** PWM | Pino digital **9** (é o `SERVO_PIN` no sketch [`servo_serial.ino`](arduino/servo_serial/servo_serial.ino); podes mudar no `.ino` se ligares a outro pino) |
+| **Amarelo** (ou laranja/branco) | **Sinal** PWM | Pinos digitais **9** (pan) e **10** (tilt) no sketch [`servo_serial.ino`](arduino/servo_serial/servo_serial.ino); podes mudar no `.ino` |
 
 Ordem física no conector do servo costuma ser: **sinal – + – GND** ou **GND – + – sinal** — confirma no **datasheet** ou gravação na carcaça do servo; **nunca** ligues o vermelho ao pino de sinal.
 
-### Alimentação do servo
+### Alimentação dos servos
 
-Servos médios ou grandes podem puxar picos de corrente que reiniciam o Mega se alimentados só pelo USB. Use **fonte 5 V adequada** para o servo e **GND comum** entre fonte, Mega e servo. O fio de sinal do servo vai ao pino definido no sketch.
+Dois servos somam picos de corrente; alimentar só pelo USB do Mega costuma ser **insuficiente**. Usa **fonte 5 V adequada** para os servos e **GND comum** entre fonte, Mega e servos. Os fios de sinal vão aos pinos definidos no sketch.
 
 ## Instalação (Windows / Linux)
 
@@ -96,11 +99,11 @@ Edite `src/config.yaml`: **`serial.port`** (no Windows algo como `COM3`; no Linu
 
 ## Carregar o firmware
 
-1. Abra `arduino/servo_serial/servo_serial.ino` no Arduino IDE.
+1. Abre `arduino/servo_serial/servo_serial.ino` no Arduino IDE.
 2. Selecione placa **Arduino Mega** e a porta COM correta.
 3. Carregue o sketch.
 
-**Protocolo serial:** uma linha por comando, só o número inteiro do ângulo **0–180** e quebra de linha, por exemplo `90\n` (115200 baud).
+**Protocolo serial (115200 baud):** ver [docs/ARDUINO_HARDWARE.md](docs/ARDUINO_HARDWARE.md). Resumo: linha `pan,tilt` com dois inteiros **0–180** (ex. `90,120\n`); linha `D` para pulso do LED (com *cooldown* no PC).
 
 ## Testar a serial (sem câmera)
 
@@ -132,18 +135,16 @@ Para testar detecção sem abrir a porta serial:
 python -m src.track_servo --no-serial
 ```
 
-O script escolhe a **maior** detecção válida entre as classes em `yolo.target_classes`, mapeia o **centro horizontal** da caixa para o intervalo `servo.min_angle`–`max_angle`, aplica **EMA** (`servo.ema_alpha`) e **deadband** (`servo.deadband_degrees`) antes de enviar ao Mega.
+O script escolhe a **maior** detecção válida entre as classes em `yolo.target_classes`, mapeia o **centro** da caixa para **pan** (`servo.min_angle`–`max_angle`) e **tilt** (`tilt_min_angle`–`tilt_max_angle`), aplica **EMA** (`servo.ema_alpha`) e **deadband** (`servo.deadband_degrees`) antes de enviar `pan,tilt` ao Mega. Envia `D` conforme `detection.cooldown_seconds`.
 
 ## Migrar para Raspberry Pi
 
-1. Copie o repositório para o Pi, crie o venv e `pip install -r requirements.txt` (no ARM pode demorar; considere `yolov8n.pt` ou modelo menor).
-2. **Câmera:** troque a captura por Pi Camera (`picamera2` + conversão para `numpy`/`cv2`) ou use webcam USB; o restante do pipeline permanece igual.
-3. **Serial:** mantenha o Mega em USB no Pi e ajuste `serial.port` para `/dev/ttyUSB0` (ou o dispositivo real).
-4. **Sem Arduino:** opcionalmente comande o servo por GPIO no Pi (`gpiozero`) ou PCA9685 — substitua apenas a camada de escrita (`ser.write`) por PWM; a lógica de ângulo continua a mesma.
+Resumo prático: [docs/ARDUINO_HARDWARE.md](docs/ARDUINO_HARDWARE.md) (secção *Migrar tudo para Raspberry Pi*). Em geral: mesmo código no Pi, `serial.port` em `/dev/ttyUSB0` ou `/dev/ttyACM0`, e câmera USB ou Pi Camera; alternativa sem Mega usa GPIO/PCA9685 no Pi.
 
 ## Estrutura
 
-- `arduino/servo_serial/` — firmware Mega
+- `docs/ARDUINO_HARDWARE.md` — cablagem LED/servos, solenóide, Raspberry Pi
+- `arduino/servo_serial/` — firmware Mega (pan/tilt + LED)
 - `src/config.yaml` — parâmetros
 - `src/settings.py` — leitura do YAML
 - `src/test_serial.py` — teste de ângulos
