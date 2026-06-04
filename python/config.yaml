@@ -1,0 +1,46 @@
+# Pigeon / bird tracking + Arduino pan/tilt servos, LED pulse on detection.
+# Adjust serial.port for your OS (e.g. COM4 on Windows, /dev/ttyUSB0 on Linux).
+
+serial:
+  port: "COM4"
+  baud_rate: 115200
+
+camera:
+  index: 0
+  width: 1280
+  height: 720
+
+yolo:
+  model: "yolov8n.pt"
+  confidence: 0.25
+  imgsz: 960
+  iou: 0.5
+  max_det: 100
+  augment: false
+  target_classes:
+    - "bird"
+
+servo:
+  min_angle: 30
+  max_angle: 150
+  invert: true
+  tilt_min_angle: 60
+  tilt_max_angle: 120
+  invert_tilt: false
+  deadband_degrees: 2.0
+  ema_alpha: 0.45
+
+detection:
+  cooldown_seconds: 2.0
+  servo_settle_ms: 100
+
+tracking:
+  max_infer_hz: 3
+  min_area_ratio: 0.0002
+  max_area_ratio: 0
+
+server:
+  host: "0.0.0.0"
+  port: 8000
+  # JPEG quality for MJPEG stream and saved detection snapshots (1-100)
+  jpeg_quality: 80

@@ -15,10 +15,8 @@ def build_predict_kwargs(yolo_cfg: dict[str, Any]) -> dict[str, Any]:
         out["iou"] = float(yolo_cfg["iou"])
     if yolo_cfg.get("max_det") is not None:
         out["max_det"] = int(yolo_cfg["max_det"])
-    # Larger imgsz helps small/distant objects (slower). Typical 640 default; try 960 or 1280.
     if yolo_cfg.get("imgsz") is not None:
         out["imgsz"] = int(yolo_cfg["imgsz"])
-    # Test-time augmentation: slightly better recall on hard/small objects, ~2x slower.
     if yolo_cfg.get("augment"):
         out["augment"] = True
     return out

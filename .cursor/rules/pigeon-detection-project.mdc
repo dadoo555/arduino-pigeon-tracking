@@ -8,7 +8,7 @@ alwaysApply: true
 ## System context
 
 - **Goal**: Detect pigeons, drive **two servos** to the correct angles, then activate a **solenoid** for a water jet.
-- **Current stack**: **Arduino Mega**; **green LED** simulates the solenoid until real hardware is wired.
+- **Current stack**: **PC/Pi** runs **`python/pigeon_detection`** (YOLO + FastAPI); **web/** React gallery + `/live` MJPEG link; **Arduino Mega** for servos; **green LED** simulates solenoid.
 - **Planned stack**: **Raspberry Pi** — treat migration as ongoing; keep migration notes accurate whenever behavior or interfaces change.
 
 ## Documentation
@@ -18,7 +18,7 @@ alwaysApply: true
 
 ## Arduino firmware
 
-- When Python, config, or control logic changes **behavior visible to the board** (angles, timing, serial protocol, pins), **update the Arduino sketch** under `arduino/` in the same change set when practical.
+- Config lives in **`python/config.yaml`**. When Python, config, or control logic changes **behavior visible to the board** (angles, timing, serial protocol, pins), **update the Arduino sketch** under `arduino/` in the same change set when practical.
 - Prefer **clear, minimal serial protocol** and **non-blocking** patterns on the MCU where it matters for responsiveness.
 
 ## Performance

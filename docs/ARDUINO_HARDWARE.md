@@ -1,6 +1,6 @@
 # Hardware Arduino: pan/tilt, LED, protocolo serial
 
-Este guia complementa o [README.md](../README.md) do projecto **taubeerkennung**. O PC (ou Raspberry Pi) corre `track_servo.py`, que envia comandos pela USB para o **Arduino Mega** com o sketch [`arduino/servo_serial/servo_serial.ino`](../arduino/servo_serial/servo_serial.ino).
+Este guia complementa o [README.md](../README.md) do projecto **taubeerkennung**. O PC (ou Raspberry Pi) corre o backend Python (`python -m pigeon_detection serve`), que envia comandos pela USB para o **Arduino Mega** com o sketch [`arduino/servo_serial/servo_serial.ino`](../arduino/servo_serial/servo_serial.ino).
 
 ## Material sugerido
 
@@ -62,19 +62,20 @@ Cada mensagem termina com **newline** (`\n`). Carriage return (`\r`) é ignorado
 | `pan,tilt` | Dois inteiros **0–180**. Ex.: `90,120\n` move pan para 90° e tilt para 120°. |
 | `D` | Evento de deteção: **LED aceso 500 ms** — só depois de `cooldown_seconds` e `servo_settle_ms` (lado PC) desde o último `pan,tilt` enviado. |
 
-O **cooldown** e o **assentamento do servo** (`servo_settle_ms` em `config.yaml`) são aplicados no **Python**; o Arduino só recebe as linhas na ordem enviada.
+O **cooldown** e o **assentamento do servo** (`servo_settle_ms` em `python/config.yaml`) são aplicados no **Python**; o Arduino só recebe as linhas na ordem enviada.
 
 ## Testar sem câmera / sem YOLO
 
 ```bash
-python -m src.test_serial --port COM4
+cd python
+python -m pigeon_detection test_serial --port COM4
 ```
 
 (Ajusta `--port`: Windows `COMn`, Linux `/dev/ttyUSB0` ou `/dev/ttyACM0`.)
 
-## Afinar no `config.yaml`
+## Afinar no `python/config.yaml`
 
-- **`camera.width` / `height`:** por defeito **1280×720**; o `track_servo` imprime o que o *driver* reporta.
+- **`camera.width` / `height`:** por defeito **1280×720**; o pipeline imprime o que o *driver* reporta em `GET /api/status`.
 - **`tracking.max_infer_hz`:** teto de inferências YOLO por segundo (ex. `3`); `0` = sem limite. Ver [README.md](../README.md).
 - **`servo.invert` / tilt / `detection.cooldown_seconds` / `detection.servo_settle_ms`:** ver comentários no YAML e no [README.md](../README.md).
 
@@ -92,9 +93,9 @@ O LED consome miliamperes; uma **bobina** puxa centenas de mA e gera picos de te
 
 ### Opção A — Manter o Arduino
 
-1. Repo no Pi, `venv`, `pip install -r requirements.txt`.
+1. Repo no Pi, `cd python`, `venv`, `pip install -r requirements.txt`.
 2. `serial.port` → `/dev/ttyUSB0` ou `/dev/ttyACM0`.
-3. Webcam USB ou Pi Camera; o resto do pipeline mantém-se.
+3. Webcam USB ou Pi Camera; API + galeria web como no PC (`python -m pigeon_detection serve`, `cd web && npm run dev`).
 4. O **gargalo** de FPS costuma ser a inferência YOLO no Pi, não o Arduino — as mesmas notas de `imgsz` / modelo / CPU da opção B aplicam-se à visão.
 
 ### Opção B — Sem Arduino

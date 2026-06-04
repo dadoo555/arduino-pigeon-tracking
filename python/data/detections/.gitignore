@@ -1,0 +1,4 @@
+# Saved detection JPEGs (runtime)
+*.jpg
+*.json
+!.gitkeep

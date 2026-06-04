@@ -1,5 +1,10 @@
-opencv-python>=4.8.0,<5
-ultralytics>=8.1.0,<9
-pyserial>=3.5,<4
-numpy>=1.24.0,<3
-PyYAML>=6.0,<7
+# Dependências Python — instalar a partir da pasta python/
+
+Ver [python/requirements.txt](../python/requirements.txt).
+
+```bash
+cd python
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+```
