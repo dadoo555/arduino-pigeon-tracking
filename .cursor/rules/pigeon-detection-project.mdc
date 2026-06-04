@@ -1,0 +1,44 @@
+---
+description: Detecção de pombas — servos, solenóide, Arduino Mega, migração Pi, docs e desempenho
+alwaysApply: true
+---
+
+# Pigeon detection project (Taubeerkennung)
+
+## System context
+
+- **Goal**: Detect pigeons, drive **two servos** to the correct angles, then activate a **solenoid** for a water jet.
+- **Current stack**: **Arduino Mega**; **green LED** simulates the solenoid until real hardware is wired.
+- **Planned stack**: **Raspberry Pi** — treat migration as ongoing; keep migration notes accurate whenever behavior or interfaces change.
+
+## Documentation
+
+- Maintain **`docs/`** with **assembly / wiring instructions** (hardware steps, pin map, power, safety). Add or update these when mounts, pins, or components change.
+- Keep **Raspberry Pi migration documentation** in sync with the real codebase and serial/protocol contracts (do not let docs describe obsolete pins or message formats).
+
+## Arduino firmware
+
+- When Python, config, or control logic changes **behavior visible to the board** (angles, timing, serial protocol, pins), **update the Arduino sketch** under `arduino/` in the same change set when practical.
+- Prefer **clear, minimal serial protocol** and **non-blocking** patterns on the MCU where it matters for responsiveness.
+
+## Performance
+
+- Prefer **efficient paths** on the hot loop (capture, inference, tracking): avoid unnecessary allocations, redundant I/O, and blocking sleeps where streaming or deadlines matter.
+- Document **latency-sensitive** choices briefly in code (English comments) when non-obvious.
+
+## Code style
+
+- **All code comments in English** (Python, C/C++, configs with inline notes).
+- Match existing project layout and naming; keep diffs focused.
+
+## Example: comment language
+
+```python
+# GOOD: English comment explaining why throttle exists here
+# BAD: Portuguese or mixed comments in source files
+```
+
+```cpp
+// GOOD: English — protocol byte meaning or timing constraint
+// BAD: Non-English comments in .ino / .cpp
+```
