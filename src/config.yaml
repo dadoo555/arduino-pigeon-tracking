@@ -1,0 +1,44 @@
+# Pigeon / bird tracking + Arduino servo (pan). Adjust serial.port for your OS (e.g. COM3 on Windows).
+
+serial:
+  port: "COM4"
+  baud_rate: 115200
+
+camera:
+  index: 0
+  width: 640
+  height: 480
+
+yolo:
+  model: "yolov8n.pt"
+  # Class score (0-1). Small/far birds score LOW — values like 0.8 miss most of them.
+  # Try 0.25–0.45 for small subjects; raise only if you get too many false positives.
+  confidence: 0.25
+  # Inference square size. 640 is default; 960 or 1280 improves tiny objects (more GPU/CPU load).
+  imgsz: 960
+  # NMS IoU for overlapping boxes (0-1). Typical 0.45-0.7; lower merges more duplicates.
+  iou: 0.5
+  # Cap raw detections per frame before class filter (optional).
+  max_det: 100
+  # Slower TTA; can help marginal small detections (optional).
+  augment: false
+  # Class names must exist in the loaded model. COCO has "bird" only, not "pigeon".
+  # For pigeons-only: train/export a model with one class (e.g. "pigeon"), set model path
+  # to your weights file and target_classes: ["pigeon"] (names must match training labels).
+  target_classes:
+    - "bird"
+
+servo:
+  min_angle: 30
+  max_angle: 150
+  invert: false
+  # Ignore angle updates smaller than this (reduces jitter)
+  deadband_degrees: 2.0
+  # Exponential moving average for commanded angle (0 = no smooth, 1 = instant)
+  ema_alpha: 0.45
+
+tracking:
+  # Min box area as fraction of frame. Too HIGH removes small/distant birds. Try 0.0002–0.001.
+  min_area_ratio: 0.0002
+  # If set (>0), ignore boxes larger than this fraction (e.g. 0.9) to drop fullscreen glitches.
+  max_area_ratio: 0
