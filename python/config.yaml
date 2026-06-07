@@ -33,6 +33,7 @@ servo:
 detection:
   cooldown_seconds: 2.0
   servo_settle_ms: 100
+  led_pulse_ms: 500
 
 tracking:
   max_infer_hz: 3

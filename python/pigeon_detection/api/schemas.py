@@ -40,6 +40,7 @@ class ServoConfig(BaseModel):
 class DetectionConfig(BaseModel):
     cooldown_seconds: float = Field(default=2.0, ge=0.0)
     servo_settle_ms: float = Field(default=100.0, ge=0.0)
+    led_pulse_ms: int = Field(default=500, ge=1, le=60000)
 
 
 class TrackingConfig(BaseModel):

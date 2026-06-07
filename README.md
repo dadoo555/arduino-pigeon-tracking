@@ -43,6 +43,7 @@ npm run dev
 
 - **Galeria:** [http://localhost:5173/](http://localhost:5173/) — fotos de deteções com timestamp  
 - **Ao vivo:** [http://localhost:5173/live](http://localhost:5173/live) — stream MJPEG da câmara do servidor; botão **Copiar link** para partilhar na LAN  
+- **Einstellungen:** [http://localhost:5173/settings](http://localhost:5173/settings) — `config.yaml` im Browser bearbeiten (Delays, Servos, YOLO, Serial; Arduino-Pins nur im Firmware)  
 
 Para ver noutro dispositivo na rede, usa o **IP** do PC/Pi (ex. `http://192.168.1.50:5173/live`), não `localhost`.
 
@@ -50,7 +51,7 @@ O Vite faz proxy de `/api` e `/media` para `http://127.0.0.1:8000`.
 
 ### 3. Arduino
 
-Carrega [`arduino/servo_serial/servo_serial.ino`](arduino/servo_serial/servo_serial.ino) no Mega. Protocolo: linha `pan,tilt` e linha `D` — ver [docs/ARDUINO_HARDWARE.md](docs/ARDUINO_HARDWARE.md).
+Carrega [`arduino/servo_serial/servo_serial.ino`](arduino/servo_serial/servo_serial.ino) no Mega. Protocolo: linha `pan,tilt` e linha `D` ou `D,ms` — ver [docs/ARDUINO_HARDWARE.md](docs/ARDUINO_HARDWARE.md).
 
 ## API (Python)
 

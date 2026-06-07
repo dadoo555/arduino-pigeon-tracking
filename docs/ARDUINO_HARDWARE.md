@@ -60,7 +60,7 @@ Cada mensagem termina com **newline** (`\n`). Carriage return (`\r`) é ignorado
 | Linha enviada pelo PC | Comportamento no Mega |
 |------------------------|------------------------|
 | `pan,tilt` | Dois inteiros **0–180**. Ex.: `90,120\n` move pan para 90° e tilt para 120°. |
-| `D` | Evento de deteção: **LED aceso 500 ms** — só depois de `cooldown_seconds` e `servo_settle_ms` (lado PC) desde o último `pan,tilt` enviado. |
+| `D` ou `D,ms` | Evento de deteção: **LED aceso** durante `ms` (ex. `D,500\n`). Sem vírgula usa 500 ms por defeito. O `ms` vem de `detection.led_pulse_ms` no `config.yaml` (editável na web). Só é enviado depois de `cooldown_seconds` e `servo_settle_ms` (lado PC) desde o último `pan,tilt`. |
 
 O **cooldown** e o **assentamento do servo** (`servo_settle_ms` em `python/config.yaml`) são aplicados no **Python**; o Arduino só recebe as linhas na ordem enviada.
 
@@ -77,7 +77,7 @@ python -m pigeon_detection test_serial --port COM4
 
 - **`camera.width` / `height`:** por defeito **1280×720**; o pipeline imprime o que o *driver* reporta em `GET /api/status`.
 - **`tracking.max_infer_hz`:** teto de inferências YOLO por segundo (ex. `3`); `0` = sem limite. Ver [README.md](../README.md).
-- **`servo.invert` / tilt / `detection.cooldown_seconds` / `detection.servo_settle_ms`:** ver comentários no YAML e no [README.md](../README.md).
+- **`servo.invert` / tilt / `detection.cooldown_seconds` / `detection.servo_settle_ms` / `detection.led_pulse_ms`:** ver comentários no YAML, na página **Definições** da web (`/settings`) e no [README.md](../README.md).
 
 ## Substituir o LED por um solenóide (válvula de jato)
 

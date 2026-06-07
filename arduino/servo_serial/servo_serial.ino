@@ -3,7 +3,7 @@
  *
  * Protocol (115200 baud, lines end with \n):
  *   - "pan,tilt"  two integers 0-180 (comma, no spaces required)
- *   - "D"         detection event: LED ON 500 ms (non-blocking)
+ *   - "D" or "D,ms"  detection event: LED ON for ms (default 500; non-blocking)
  *
  * Wiring: servo signals on PAN_SERVO_PIN / TILT_SERVO_PIN; LED + resistor on LED_PIN.
  *         Prefer external 5V for servos + common GND.
@@ -16,7 +16,8 @@ static const int TILT_SERVO_PIN = 10;
 static const int LED_PIN = 7;
 
 static const unsigned long BAUD_RATE = 115200;
-static const unsigned long LED_PULSE_MS = 500;
+static const unsigned long DEFAULT_LED_PULSE_MS = 500;
+static const unsigned long MAX_LED_PULSE_MS = 60000;
 
 Servo panServo;
 Servo tiltServo;
@@ -26,10 +27,26 @@ String lineBuffer;
 static bool ledPulseActive = false;
 static unsigned long ledPulseEndMs = 0;
 
-static void handleDetectionCommand() {
+static unsigned long parseLedPulseMs(const String& line) {
+  const int comma = line.indexOf(',');
+  if (comma <= 0) {
+    return DEFAULT_LED_PULSE_MS;
+  }
+  const long parsed = line.substring(comma + 1).toInt();
+  if (parsed <= 0) {
+    return DEFAULT_LED_PULSE_MS;
+  }
+  if (static_cast<unsigned long>(parsed) > MAX_LED_PULSE_MS) {
+    return MAX_LED_PULSE_MS;
+  }
+  return static_cast<unsigned long>(parsed);
+}
+
+static void handleDetectionCommand(const String& line) {
+  const unsigned long pulseMs = parseLedPulseMs(line);
   digitalWrite(LED_PIN, HIGH);
   ledPulseActive = true;
-  ledPulseEndMs = millis() + LED_PULSE_MS;
+  ledPulseEndMs = millis() + pulseMs;
 }
 
 static void updateLedPulse() {
@@ -81,8 +98,8 @@ void loop() {
     if (c == '\n') {
       lineBuffer.trim();
       if (lineBuffer.length() > 0) {
-        if (lineBuffer == "D") {
-          handleDetectionCommand();
+        if (lineBuffer == "D" || lineBuffer.startsWith("D,")) {
+          handleDetectionCommand(lineBuffer);
         } else if (lineBuffer.indexOf(',') >= 0) {
           handleServoLine(lineBuffer);
         }

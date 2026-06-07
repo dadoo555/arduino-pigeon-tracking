@@ -15,6 +15,9 @@ export function RootLayout() {
               <Anchor component={Link} to="/live" size="sm">
                 Live-Kamera
               </Anchor>
+              <Anchor component={Link} to="/settings" size="sm">
+                Einstellungen
+              </Anchor>
             </Group>
           </Group>
         </Container>

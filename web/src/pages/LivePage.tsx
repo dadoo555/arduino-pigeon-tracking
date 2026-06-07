@@ -31,20 +31,20 @@ export function LivePage() {
     <Stack gap="lg">
       <Group justify="space-between" align="flex-end">
         <div>
-          <Title order={1}>Câmara ao vivo</Title>
+          <Title order={1}>Live-Kamera</Title>
           <Text c="dimmed" mt={4}>
-            Stream MJPEG da câmara ligada ao servidor Python (mesma fonte que o YOLO).
+            MJPEG-Stream der am Python-Server angeschlossenen Kamera (gleiche Quelle wie YOLO).
           </Text>
         </div>
         <Anchor component={Link} to="/" size="sm">
-          Voltar à galeria
+          Zur Galerie
         </Anchor>
       </Group>
 
       <Paper withBorder radius="md" p="md" bg="dark.8">
         <img
           src={MJPEG_URL}
-          alt="Live camera stream"
+          alt="Live-Kamerastream"
           style={{
             display: 'block',
             width: '100%',
@@ -61,12 +61,12 @@ export function LivePage() {
           variant="light"
           onClick={() => void copyLink()}
         >
-          {copied ? 'Link copiado' : 'Copiar link'}
+          {copied ? 'Link kopiert' : 'Link kopieren'}
         </Button>
         <Text size="sm" c="dimmed">
           <IconLink size={14} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-          Para ver noutro dispositivo na rede, abre este URL com o <strong>IP</strong> do PC/Pi (ex.{' '}
-          <code>http://192.168.1.50:5173/live</code>), não <code>localhost</code>.
+          Auf einem anderen Gerät im Netzwerk diese URL mit der <strong>IP</strong> des PC/Pi öffnen
+          (z. B. <code>http://192.168.1.50:5173/live</code>), nicht <code>localhost</code>.
         </Text>
       </Group>
     </Stack>
