@@ -39,7 +39,8 @@ Edita [`python/config.yaml`](python/config.yaml):
 |-------|------------------------------|
 | `serial.transport` | **`bridge`** só funciona com `arduino-router` na **mesma máquina** (típico na UNO Q). No PC Windows **sem** esse stack, usa **`python -m pigeon_detection serve --no-serial`** ou não dependas da série. |
 | `serial.port` | Só relevante para `transport: pyserial` (não é o fluxo por defeito do MCU actual). |
-| `camera.index` | `0` = primeira webcam |
+| `camera.index` | `0` = primeira webcam (OpenCV). |
+| `camera.device` | Opcional (Linux): caminho V4L2, p.ex. `/dev/video1`, quando `video0` não é captura — vê [README.uno-q.md](README.uno-q.md). |
 
 Arranca o servidor:
 

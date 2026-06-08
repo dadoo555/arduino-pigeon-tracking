@@ -4,6 +4,8 @@ serial:
   port: /dev/ttyHS1
   baud_rate: 115200
 camera:
+  # Optional V4L2 path when index 0 is not a capture device (common on USB webcams: try /dev/video1).
+  device: null
   index: 0
   width: 1280
   height: 720

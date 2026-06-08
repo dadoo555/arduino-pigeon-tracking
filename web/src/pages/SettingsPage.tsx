@@ -542,8 +542,24 @@ export function SettingsPage() {
           <Accordion.Panel>
             <Stack gap="md">
               <Alert variant="light" color="yellow">
-                Änderung von Index oder Auflösung erfordert ggf. Stopp und Neustart des Pipelines.
+                Änderung von Gerätepfad, Index oder Auflösung erfordert ggf. Stopp und Neustart des
+                Pipelines.
               </Alert>
+              <TextInput
+                label="V4L2-Gerät (optional)"
+                description="z. B. /dev/video1 — leer lassen, um den Index zu nutzen. Auf Linux ist /dev/video0 oft kein Capture-Node."
+                placeholder="/dev/video1"
+                value={cfg.camera.device ?? ''}
+                onChange={(e) =>
+                  setConfig((c) =>
+                    c
+                      ? patchSection(c, 'camera', {
+                          device: e.currentTarget.value.trim() || null,
+                        })
+                      : c,
+                  )
+                }
+              />
               <NumberInput
                 label="Geräteindex"
                 min={0}

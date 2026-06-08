@@ -10,6 +10,8 @@ export interface CameraConfig {
   index: number
   width: number
   height: number
+  /** V4L2 path (e.g. /dev/video1); when set, overrides index for capture. */
+  device?: string | null
 }
 
 export interface YoloConfig {
@@ -72,7 +74,7 @@ export interface PipelineStatus {
 
 export const defaultAppConfig: AppConfig = {
   serial: { transport: 'bridge', port: '/dev/ttyHS1', baud_rate: 115200 },
-  camera: { index: 0, width: 1280, height: 720 },
+  camera: { index: 0, width: 1280, height: 720, device: null },
   yolo: {
     model: 'yolov8n.pt',
     confidence: 0.25,

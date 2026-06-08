@@ -16,7 +16,10 @@ class SerialConfig(BaseModel):
 
 
 class CameraConfig(BaseModel):
+    """``device`` overrides ``index`` when set (non-empty), e.g. ``/dev/video1`` on Linux."""
+
     index: int = 0
+    device: str | None = None
     width: int = 1280
     height: int = 720
 

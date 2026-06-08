@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 import threading
 import time
 from dataclasses import dataclass
@@ -23,6 +24,25 @@ from .tracking_core import (
     resolve_class_ids,
 )
 from .yolo_args import build_predict_kwargs
+
+
+def open_video_capture(cam_cfg: dict[str, Any]) -> cv2.VideoCapture:
+    """Open the camera from config.
+
+    Many USB cameras expose several V4L2 nodes; ``/dev/video0`` is often metadata or
+    a non-capture interface. Prefer ``camera.device`` (e.g. ``/dev/video1``) when index 0 fails.
+    """
+    raw = cam_cfg.get("device")
+    path = raw.strip() if isinstance(raw, str) else ""
+    if path:
+        # Explicit path: use V4L2 backend on Linux device nodes to avoid FFmpeg mis-probing.
+        if path.startswith("/dev/video") and sys.platform == "linux":
+            return cv2.VideoCapture(path, cv2.CAP_V4L2)
+        return cv2.VideoCapture(path)
+    index = int(cam_cfg.get("index", 0))
+    if sys.platform == "linux":
+        return cv2.VideoCapture(index, cv2.CAP_V4L2)
+    return cv2.VideoCapture(index)
 
 
 @dataclass
@@ -117,7 +137,7 @@ class TrackingPipeline:
             server_cfg = cfg.get("server", {})
             jpeg_quality = int(server_cfg.get("jpeg_quality", 80))
 
-            cap = cv2.VideoCapture(cam_cfg["index"])
+            cap = open_video_capture(cam_cfg)
             cap.set(cv2.CAP_PROP_FRAME_WIDTH, cam_cfg["width"])
             cap.set(cv2.CAP_PROP_FRAME_HEIGHT, cam_cfg["height"])
             if not cap.isOpened():

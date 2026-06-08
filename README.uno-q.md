@@ -135,8 +135,46 @@ serial:
   port: /dev/ttyHS1   # ignorado no modo bridge; deixa o valor por defeito
   baud_rate: 115200
 camera:
-  index: 0           # índice da webcam USB no OpenCV
+  device: null       # opcional: caminho V4L2 real, p.ex. /dev/video1 (vê secção «Câmera» abaixo)
+  index: 0           # usado se device estiver vazio
 ```
+
+### Câmera: «Not a video capture device» / índice 0 falha
+
+Muitas webcams USB criam **vários** nós `/dev/videoN`: o **primeiro** pode ser só metadados ou controlo, **não** captura. O OpenCV com `index: 0` abre `/dev/video0` e falha com a mensagem que vês.
+
+#### Só aparecem «Qualcomm Venus» (encoder / decoder)?
+
+Se `v4l2-ctl --list-devices` mostra **apenas** linhas como *Qualcomm Venus video decoder* e *… encoder* em `/dev/video0` / `/dev/video1`, isso são **interfaces do codec de hardware da SoC**, **não** uma webcam UVC. O OpenCV não deve usar estes nós como câmera de captura; o problema é que **a câmera física ainda não aparece como dispositivo V4L2** (ou usa outra pilha, p.ex. *libcamera*, consoante a imagem Debian da placa).
+
+Passos úteis na UNO Q (SSH):
+
+```bash
+lsusb
+dmesg | tail -80
+ls -l /dev/video*
+```
+
+- Com **webcam USB**: em `lsusb` deves ver algo como *UVC Camera*, *Logitech*, etc.; ao ligar, `dmesg` costuma mencionar `uvcvideo` e novos `/dev/video*`.
+- Se **nada** de câmera UVC aparece: cabo/porta USB, alimentação, ou imagem/kernel sem driver para esse sensor — consulta a documentação da placa para câmera **MIPI / CSI** (pode não ser `/dev/video` simples como num PC).
+
+Só depois de existir uma entrada **com o nome do fabricante da câmera** (webcam) em `v4l2-ctl --list-devices` faz sentido definir `camera.device` para o `/dev/videoN` dessa entrada.
+
+Na placa (SSH), lista completa:
+
+```bash
+v4l2-ctl --list-devices
+```
+
+Procura a tua câmera (nome do dispositivo) e experimenta o nó marcado como captura (por vezes `…: /dev/video1` ou `video2`). No `python/config.yaml` define:
+
+```yaml
+camera:
+  device: "/dev/video1"
+  index: 0
+```
+
+Reinicia o pipeline (ou o serviço `systemd`). A partir deste repositório, `device` tem prioridade sobre `index` quando está preenchido.
 
 Edita com `nano python/config.yaml` ou pela UI web depois de o servidor estar de pé.
 
