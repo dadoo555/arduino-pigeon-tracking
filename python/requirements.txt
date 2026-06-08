@@ -8,3 +8,5 @@ uvicorn[standard]>=0.32.0,<1
 pydantic>=2.0,<3
 # Bridge client dependency; install the `arduino` wheel from app-bricks-py on UNO Q (see docs/ARDUINO_HARDWARE.md).
 msgpack>=1.0.0,<2
+# Transitive import for `arduino.app_utils` (folderwatch); avoids ModuleNotFoundError after installing the wheel.
+watchdog>=3.0.0,<7

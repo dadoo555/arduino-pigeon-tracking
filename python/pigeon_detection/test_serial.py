@@ -39,8 +39,12 @@ def main() -> int:
             from arduino.app_utils import Bridge
         except ImportError:
             print(
-                "Install the Arduino 'arduino' package (app-bricks-py wheel). "
-                "See docs/ARDUINO_HARDWARE.md",
+                "Missing Python package 'arduino' (Bridge client). With your venv activated, run:\n\n"
+                '  pip install "https://github.com/arduino/app-bricks-py/releases/download/release%2F0.8.0/'
+                'arduino_app_bricks-0.8.0-py3-none-any.whl"\n\n'
+                "Newer releases (e.g. 0.9.0): https://github.com/arduino/app-bricks-py/releases\n"
+                "Then verify: python -c \"from arduino.app_utils import Bridge; print('ok')\"\n"
+                "See README.uno-q.md (section 3) and docs/ARDUINO_HARDWARE.md.",
                 file=sys.stderr,
             )
             return 1

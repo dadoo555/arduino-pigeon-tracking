@@ -74,7 +74,10 @@ def open_mcu_output(ser_cfg: dict[str, Any], *, use_serial: bool) -> McuOutput |
     except ImportError as e:
         raise RuntimeError(
             "serial.transport is 'bridge' but the 'arduino' package is not installed. "
-            "On UNO Q install the wheel from Arduino app-bricks-py (see docs/ARDUINO_HARDWARE.md)."
+            'Run: pip install "https://github.com/arduino/app-bricks-py/releases/download/release%2F0.8.0/'
+            'arduino_app_bricks-0.8.0-py3-none-any.whl" '
+            "(inside the venv; newer wheels: https://github.com/arduino/app-bricks-py/releases). "
+            "See README.uno-q.md section 3."
         ) from e
 
     Bridge = bridge_package.Bridge

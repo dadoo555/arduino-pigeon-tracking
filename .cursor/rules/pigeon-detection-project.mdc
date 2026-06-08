@@ -13,8 +13,7 @@ alwaysApply: true
 ## Documentation
 
 - Maintain **`docs/`** with **assembly / wiring instructions** (hardware steps, pin map, power, safety). Add or update these when mounts, pins, or components change.
-- Keep **Arduino UNO Q deployment notes** in sync with how you actually run the stack (serial device path, camera, power). Do not describe obsolete hosts or ports.
-- Optional **Docker** layout lives at repo root (`docker-compose.yml`, `docker/`); when changing runtime assumptions (ports, volumes, Bridge socket), update **`docs/DOCKER.md`**.
+- Keep **Arduino UNO Q deployment notes** in sync with how you actually run the stack (serial device path, camera, power, **test vs production** `systemd`). Primary entry: **`README.uno-q.md`** plus **`docs/ARDUINO_HARDWARE.md`** and **`docs/systemd/`**. PC development: **`README.dev.md`**. Do not describe obsolete hosts or ports.
 
 ## Arduino firmware
 

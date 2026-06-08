@@ -24,8 +24,13 @@ O módulo `arduino.app_utils.Bridge` **não** está no PyPI; na UNO Q podes inst
 cd python
 source .venv/bin/activate
 pip install "https://github.com/arduino/app-bricks-py/releases/download/release%2F0.8.0/arduino_app_bricks-0.8.0-py3-none-any.whl"
-pip install msgpack
+pip install msgpack watchdog
+python -c "from arduino.app_utils import Bridge; print('ok')"
 ```
+
+Se `import Bridge` falhar com `No module named 'watchdog'`, o pacote `watchdog` falta no venv (`pip install watchdog`). Com `pip install -r requirements.txt` do repo, `watchdog` já vem listado.
+
+Versões mais recentes (ex. **0.9.0**): [Releases](https://github.com/arduino/app-bricks-py/releases) — escolhe o `.whl` compatível com a tua versão de Python (`python3 --version`).
 
 (Substitui o URL pela versão mais recente se necessário; o fórum Arduino lista também `uv add` com o mesmo URL.)
 
@@ -59,6 +64,17 @@ Para o modo **bridge**, o **arduino-router** deve estar **a correr** (o oposto d
 | LED (+ resistor) | **D7** |
 
 Servos: **5 V** de fonte externa com **GND comum**; sinais a **3,3 V** (muitos SG90 aceitam; se falharem, *level shifter*).
+
+### Erro no Windows: `zephyr/kernel.h: No such file or directory`
+
+O **Arduino_RouterBridge** inclui `#include <zephyr/kernel.h>`. Isso só existe quando compilas para **Arduino UNO Q** com o pacote de placas **Arduino Zephyr** — **não** para “Arduino Uno” AVR, Mega, etc.
+
+1. **Preferências** → *URLs adicionais para gestores de placas* → confirma o URL oficial que inclui o UNO Q (ver [documentação UNO Q](https://docs.arduino.cc/hardware/uno-q)).
+2. **Gestor de placas** → instala / actualiza o pacote **Arduino UNO Q** / plataforma **Zephyr**.
+3. **Ferramentas → Placa** → **Arduino UNO Q** (nome exacto do menu, não “Uno”).
+4. **Ferramentas → Porta** → porta indicada para a tua UNO Q.
+
+Se o erro persistir: reinstala a plataforma `arduino:zephyr` e a biblioteca **Arduino_RouterBridge**, reinicia o IDE.
 
 ---
 
@@ -132,6 +148,25 @@ Excluir `.venv` e `node_modules` evita copiar milhões de ficheiros; na UNO Q re
 
 O `.ino` continua a ser **flash** pelo Arduino IDE 2 ou `arduino-cli` apontando para `arduino:zephyr:unoq`; isso é **um binário** para o STM32, não a pasta `python/` inteira.
 
+### Arduino App Lab — «My Apps» vazio depois do `git clone`
+
+Guias como o do [Prilchen (UNO Q, App Lab)](https://prilchen.de/arduino-next-level-der-uno-q/) descrevem o fluxo **Arduino App Lab**: crias uma **App** em *My Apps*; lá dentro há uma estrutura própria (`Files/sketch.ino`, `python/main.py`, *Bricks*, etc.) e corres ou actualizas a partir do App Lab.
+
+**Este repositório não é um pacote App Lab** — é um monorepo clássico (`python/`, `web/`, `arduino/`, FastAPI, React). Por isso:
+
+- Um **`git clone`** na UNO Q só cria uma pasta (ex. `~/taubeerkennung`). **Não aparece** automaticamente em *My Apps*; isso é **normal**.
+- *My Apps* lista **Apps criadas ou importadas** pelo ecossistema App Lab, não qualquer repositório Git.
+
+**Fluxo recomendado para o `taubeerkennung`:**
+
+| Parte | Onde |
+|-------|------|
+| MCU (sketch) | **Arduino IDE 2** → abrir `arduino/servo_serial/servo_serial.ino` → placa **Arduino UNO Q** → *Upload*. |
+| MPU (Python, YOLO, API) | **Terminal / SSH** → `cd …/taubeerkennung/python`, `venv`, `pip install -r requirements.txt`, *wheel* Bridge, `python -m pigeon_detection serve`. |
+| UI web | `cd …/taubeerkennung/web` → `npm install` / `npm run dev` (teste) ou produção com `systemd` + `vite preview` — [systemd/README.md](systemd/README.md). |
+
+Queres **tudo** no formato App Lab? Terias de **criar uma App nova** no App Lab e **copiar/adaptar** o código para a estrutura e *entrypoint* que o App Lab espera (`App.run()`, *Bricks*, etc.) — é trabalho extra; para este repo costuma ser mais simples **IDE + terminal**.
+
 ---
 
 ## 7. Solenóide
@@ -148,6 +183,4 @@ Igual ao guia anterior: nunca ligar a bobina directamente ao pino; MOSFET/relé,
 | Python `Bridge.call` | Comandos de servo e LED |
 | Sketch `provide_safe` | Executa hardware no MCU |
 
-Para **Docker** (`docker compose` na raiz do repo), vê [DOCKER.md](DOCKER.md).
-
-Para detalhes de API web/YOLO, vê o [README.md](../README.md).
+Para detalhes de API web/YOLO, vê o [README.md](../README.md) e [README.dev.md](../README.dev.md). **Arranque na UNO Q** (teste vs `systemd`): [README.uno-q.md](../README.uno-q.md) e [systemd/README.md](systemd/README.md).

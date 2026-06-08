@@ -1,0 +1,245 @@
+# Arduino UNO Q — como iniciar tudo na placa (MPU + MCU)
+
+Este guia assume **Debian no MPU** da [Arduino UNO Q](https://docs.arduino.cc/hardware/uno-q) (teclado + ecrã ou SSH), **webcam USB**, e o sketch deste repositório no **MCU** (STM32).
+
+**Resumo do fluxo:** MCU com firmware (Bridge) → `arduino-router` no Linux → Python (`Bridge.call`) → YOLO + FastAPI → React (Vite).
+
+**Dois modos de arranque:**
+
+| Modo | Quando usar | O que acontece se fechares o SSH |
+|------|----------------|----------------------------------|
+| **Teste** | Depuração, ver logs no terminal, mudanças frequentes | O processo em primeiro plano **termina** (a menos que uses `tmux`/`screen`). |
+| **Produção** | Placa a correr como “aparelho”, sem manter terminal aberto | Serviços **`systemd`** continuam em segundo plano; **parar** com `systemctl stop`. |
+
+Mais detalhes técnicos, cablagem e erros comuns: [docs/ARDUINO_HARDWARE.md](docs/ARDUINO_HARDWARE.md).
+
+---
+
+## 0. O que corre onde
+
+| Onde | O quê |
+|------|--------|
+| **MCU** (STM32) | Sketch [`arduino/servo_serial/servo_serial.ino`](arduino/servo_serial/servo_serial.ino) — servos D9/D10, LED D7, RPC `Bridge.provide_safe` |
+| **MPU** (Linux) | `python -m pigeon_detection serve`, UI web (`npm run dev` ou `vite preview`), `arduino-router` |
+
+O **App Lab** “My Apps” **não** preenche sozinho com `git clone` — vê secção no [docs/ARDUINO_HARDWARE.md](docs/ARDUINO_HARDWARE.md). Aqui usamos **terminal + Arduino IDE** (ou `arduino-cli`).
+
+---
+
+## Conectar ao Linux da placa (terminal / SSH)
+
+O que queres é uma **sessão de shell no MPU** (Debian), não o “Monitor série” do sketch (isso é o MCU).
+
+1. Liga a UNO Q à **mesma rede** que o PC (Wi‑Fi ou Ethernet) e anota o **IP** (lista de clientes no router, ou ecrã da placa se mostrar).
+2. No PC abre **PowerShell**, **Windows Terminal** ou o terminal do **Cursor**:
+
+```bash
+ssh UTILIZADOR@IP_DA_UNO_Q
+```
+
+Substitui `UTILIZADOR` pelo user Linux da imagem (muitas vezes `arduino`; na primeira configuração da placa escolheste nome e palavra-passe).
+
+Se a tua rede suportar **mDNS**, podes tentar (exemplo; o nome exacto depende do hostname da placa):
+
+```bash
+ssh arduino@NOME_DA_PLACA.local
+```
+
+3. Na **primeira ligação** o SSH pergunta se confias no *host key* — escreve `yes`.
+4. **Sem rede:** com monitor + teclado ligados à UNO Q, abre o aplicativo **Terminal** no Debian directamente na placa.
+
+**Nota:** o USB-C ao PC serve muitas vezes para *upload* do sketch / ADB conforme o fluxo Arduino; para **comandos Linux** (`git`, `python`, `npm`) o mais estável costuma ser **SSH pela rede** ou terminal **local** com teclado.
+
+---
+
+## 1. Firmware no MCU (primeira vez ou após mudanças)
+
+1. No **PC** (recomendado para o primeiro *upload*): instala no Arduino IDE 2 o pacote de placas **Arduino Zephyr** e selecciona a placa **Arduino UNO Q** (senão aparece erro `zephyr/kernel.h` — ver doc de hardware).
+2. Instala a biblioteca **Arduino_RouterBridge** (Library Manager).
+3. Abre `arduino/servo_serial/servo_serial.ino` e faz **Upload** com a UNO Q ligada (USB / rede conforme o teu setup).
+
+Confirma que o serviço **`arduino-router`** está activo no Linux da placa (vem com o sistema; necessário para `Bridge.call`).
+
+```bash
+systemctl status arduino-router
+```
+
+Se estiver inactivo e quiseres o modo Bridge:
+
+```bash
+sudo systemctl start arduino-router
+sudo systemctl enable arduino-router
+```
+
+> **Não** uses `serial.transport: pyserial` em `/dev/ttyHS1` com o router ligado — o Python deste projecto usa `bridge` por defeito.
+
+---
+
+## 2. Código no MPU (Git clone)
+
+No utilizador Linux da placa (ex. `arduino` ou o teu user):
+
+```bash
+cd ~
+git clone https://github.com/SEU_USER/taubeerkennung.git
+cd taubeerkennung
+```
+
+Autenticação GitHub: **PAT** ou **SSH** (palavra-passe da conta não serve em HTTPS).
+
+Actualizações:
+
+```bash
+cd ~/taubeerkennung && git pull
+```
+
+---
+
+## 3. Python (venv + dependências + Bridge)
+
+```bash
+cd ~/taubeerkennung/python
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -U pip
+pip install -r requirements.txt
+```
+
+Instala o pacote **`arduino`** (cliente Bridge — **não** está no PyPI). **Sem isto, o comando da secção 4 (`test_serial`) falha.**
+
+Usa a *wheel* dos [Releases do app-bricks-py](https://github.com/arduino/app-bricks-py/releases). Exemplo estável (Python 3.11–3.12 na maioria das imagens Debian da placa):
+
+```bash
+pip install "https://github.com/arduino/app-bricks-py/releases/download/release%2F0.8.0/arduino_app_bricks-0.8.0-py3-none-any.whl"
+```
+
+Se o passo seguinte falhar com `ModuleNotFoundError: No module named 'watchdog'`, instala no mesmo venv: `pip install watchdog` (também está em `requirements.txt` — faz `pip install -r requirements.txt` de novo se precisares).
+
+Se tiveres **Python 3.13+**, vê na página de *Releases* uma versão mais recente (ex. **0.9.0**) e instala o `.whl` correspondente.
+
+**Confirma que instalou:**
+
+```bash
+python -c "from arduino.app_utils import Bridge; print('arduino ok')"
+```
+
+*(Substitui o URL pela versão actual se precisares de dependências mais novas.)*
+
+### Configuração `config.yaml`
+
+Garante pelo menos:
+
+```yaml
+serial:
+  transport: bridge
+  port: /dev/ttyHS1   # ignorado no modo bridge; deixa o valor por defeito
+  baud_rate: 115200
+camera:
+  index: 0           # índice da webcam USB no OpenCV
+```
+
+Edita com `nano python/config.yaml` ou pela UI web depois de o servidor estar de pé.
+
+---
+
+## 4. Teste rápido MCU ↔ Python
+
+**Pré-requisito:** secção 3 completa — em especial o `pip install ...arduino_app_bricks...whl` e o `python -c "from arduino.app_utils import Bridge..."` a imprimir `arduino ok`.
+
+Com o sketch já na placa e `arduino-router` a correr:
+
+```bash
+cd ~/taubeerkennung/python
+source .venv/bin/activate
+python -m pigeon_detection.test_serial --transport bridge
+```
+
+Deves ver movimento de servos / impulsos de LED. Se falhar com erro de `Bridge` ou `pigeon_ping`, vê [docs/ARDUINO_HARDWARE.md](docs/ARDUINO_HARDWARE.md) (router, sketch actualizado).
+
+---
+
+## 5. Modo **teste** — API + web em primeiro plano (terminais)
+
+Usa isto para **desenvolver ou inspeccionar logs**. Ao fechares a sessão SSH ou o terminal, o processo em primeiro plano **para** (comportamento normal do shell).
+
+**Terminal 1 — API + pipeline**
+
+```bash
+cd ~/taubeerkennung/python
+source .venv/bin/activate
+python -m pigeon_detection serve --host 0.0.0.0
+```
+
+Porta por defeito **8000** (configurável em `config.yaml` → `server`).
+
+**Terminal 2 — interface web (Vite *dev*)**
+
+```bash
+cd ~/taubeerkennung/web
+npm install
+npm run dev
+```
+
+O Vite está configurado para escutar em **todas as interfaces** (LAN), como `npm run dev -- --host 0.0.0.0` — vê `web/vite.config.ts` (`server.host`). Porta por defeito **5173**.
+
+### Abrir noutro dispositivo
+
+- Substitui `localhost` pelo **IP da UNO Q** na Wi‑Fi (ex. `http://192.168.1.50:5173/live`).
+
+---
+
+## 6. Modo **produção** — `systemd` (start / stop sem terminal)
+
+Para a API e a UI **continuarem** depois de fechares o SSH e, se quiseres, **subirem ao boot**, usa unidades `systemd`.
+
+- **Guia completo** (copiar unidades, `enable`, `stop`, *linger*, portas): [docs/systemd/README.md](docs/systemd/README.md).
+- **Resumo de comandos** (unidades **user**, nomes como no guia):
+
+```bash
+systemctl --user start pigeon-detection-api.service
+systemctl --user start pigeon-detection-web.service
+
+systemctl --user stop pigeon-detection-web.service
+systemctl --user stop pigeon-detection-api.service
+
+systemctl --user status pigeon-detection-api.service
+```
+
+Em produção a UI de exemplo corre com **`vite preview`** na porta **4173** (requer `npm run build` na pasta `web/` — vê o guia `systemd`).
+
+---
+
+## 7. Checklists de arranque
+
+### Modo teste
+
+1. Alimentação / hub USB com webcam.  
+2. **MCU**: sketch carregado (passo 1).  
+3. **`arduino-router`**: activo (`systemctl status`).  
+4. **`git pull`** (se já tinhas clone).  
+5. **`source .venv`** + **`pip install`** se mudaste dependências.  
+6. **`python -m pigeon_detection serve --host 0.0.0.0`** (terminal 1).  
+7. **`npm run dev`** na pasta `web/` (terminal 2; exposto na LAN via `vite.config.ts`).
+
+### Modo produção
+
+1. Mesmos pontos 1–5 (com venv e *wheel* prontos).  
+2. **`npm install`** e **`npm run build`** em `web/` quando mudares o front-end.  
+3. Unidades `systemd` instaladas e **`systemctl --user enable --now`** (ou equivalente *system*).  
+4. Se quiseres serviços **user** ao boot sem login: `sudo loginctl enable-linger …` (detalhe em [docs/systemd/README.md](docs/systemd/README.md)).
+
+---
+
+## 8. Onde está o quê
+
+| Documento | Conteúdo |
+|-----------|----------|
+| [README.md](README.md) | Índice do monorepo |
+| [README.dev.md](README.dev.md) | Desenvolvimento no PC |
+| **Este ficheiro** | Arranque na UNO Q (teste vs produção) |
+| [docs/ARDUINO_HARDWARE.md](docs/ARDUINO_HARDWARE.md) | Cablagem, Bridge, erros `zephyr`, App Lab |
+| [docs/systemd/README.md](docs/systemd/README.md) | Unidades `systemd`, *linger*, portas 8000 / 4173 |
+
+---
+
+[Voltar ao README principal](README.md) · [Desenvolvimento no PC](README.dev.md)
