@@ -1,115 +1,153 @@
-# Hardware Arduino: pan/tilt, LED, protocolo serial
+# Hardware Arduino UNO Q: pan/tilt, LED, Router Bridge
 
-Este guia complementa o [README.md](../README.md) do projecto **taubeerkennung**. O PC (ou Raspberry Pi) corre o backend Python (`python -m pigeon_detection serve`), que envia comandos pela USB para o **Arduino Mega** com o sketch [`arduino/servo_serial/servo_serial.ino`](../arduino/servo_serial/servo_serial.ino).
+Este guia complementa o [README.md](../README.md) do projecto **taubeerkennung**.
 
-## Material sugerido
+## Arquitectura (o que o exemplo “Linux Blink” já faz)
 
-| Item | Notas |
-|------|--------|
-| Arduino Mega 2560 | Dois servos + um pino para LED |
-| 2× servo de hobby (ex. SG90) | Pan (horizontal) e tilt (vertical); ver alimentação abaixo |
-| LED verde + resistor ~220 Ω | Simula o “jato” até montares solenóide |
-| Fonte **5 V** adequada (opcional mas recomendada) | Para servos; **GND comum** com o Mega |
-| Cabo USB A–B (ou compatível com o teu Mega) | Dados + alimentação do microcontrolador |
+No **Arduino UNO Q**, o Linux (MPU) **não** deve enviar texto cru para `/dev/ttyHS1` enquanto o serviço **`arduino-router`** está activo: essa UART é usada pelo **Router Bridge** (RPC em MessagePack), tal como no exemplo oficial **Linux Blink with UI**:
 
-## Ligações (pinos por defeito no sketch)
+`Browser / Python → WebSocket ou script → Bridge.call(...) → arduino-router → MCU → pinos`
 
-Podes alterar as constantes no início de [`servo_serial.ino`](../arduino/servo_serial/servo_serial.ino).
+Este repositório segue o **mesmo modelo**: o Python chama `Bridge.call("set_servo_angles", pan, tilt)` e `Bridge.call("detection_led_pulse", ms)`; o sketch regista esses métodos com `Bridge.provide_safe(...)`.
 
-| Função | Pino Arduino Mega |
-|--------|-------------------|
-| Sinal servo **pan** | **9** |
-| Sinal servo **tilt** | **10** |
-| **LED** verde (ânodo via resistor; cátodo a GND) | **7** |
+### O teu problema anterior (pyserial em `/dev/ttyHS1`)
 
-### Servos (repetir para os dois)
+Abrir `/dev/ttyHS1` com **pyserial** em paralelo com o **arduino-router** falha ou não chega ao sketch: a porta está reservada ao *bridge* ou o protocolo não são linhas `90,120\n`. Por isso o `config.yaml` usa por defeito `serial.transport: bridge`.
 
-| Fio servo | Ligação |
-|-----------|---------|
-| Sinal (amarelo/laranja/branco) | Pino digital do Mega (9 ou 10) |
-| **+** (vermelho) | **5 V** do Mega só para testes leves; em uso real, **5 V de fonte externa** com capacidade de corrente |
-| GND (preto/marrom) | **GND** do Mega (e da fonte externa se existir) |
+---
 
-**GND comum:** a fonte dos servos e o Mega devem partilhar o mesmo terra.
+## 1. Pacote Python `arduino` (lado Linux do UNO Q)
 
-## LED verde: perna curta vs comprida e o resistor
-
-- **Perna mais comprida** = **ânodo (+)** — é o lado que “recebe” a corrente vinda do pino do Arduino (através do resistor).
-- **Perna mais curta** = **cátodo (−)** — liga ao **GND** do Mega.
-
-Ligação típica com o sketch actual (**`LED_PIN` = 7**, `HIGH` acende):
-
-1. Pino **7** do Mega → uma perna do **resistor** (220 Ω está bem para LED verde a 5 V).
-2. Outra perna do resistor → **perna comprida** do LED (ânodo).
-3. **Perna curta** do LED (cátodo) → **GND** do Mega.
-
-**O resistor não tem polaridade** — as duas extremidades são iguais; só importa estar **em série** com o LED para limitar a corrente.
-
-Se o LED acender fraco ou quente demais, usa valor um pouco maior (ex. 330 Ω ou 470 Ω).
-
-## Carregar o firmware
-
-1. Abre `arduino/servo_serial/servo_serial.ino` no Arduino IDE.
-2. Selecciona **Arduino Mega or Mega 2560** e a porta COM/USB correcta.
-3. Carrega o sketch (não precisa de bibliotecas externas além de **Servo** incluída por defeito).
-
-## Protocolo serial (115200 baud)
-
-Cada mensagem termina com **newline** (`\n`). Carriage return (`\r`) é ignorado.
-
-| Linha enviada pelo PC | Comportamento no Mega |
-|------------------------|------------------------|
-| `pan,tilt` | Dois inteiros **0–180**. Ex.: `90,120\n` move pan para 90° e tilt para 120°. |
-| `D` ou `D,ms` | Evento de deteção: **LED aceso** durante `ms` (ex. `D,500\n`). Sem vírgula usa 500 ms por defeito. O `ms` vem de `detection.led_pulse_ms` no `config.yaml` (editável na web). Só é enviado depois de `cooldown_seconds` e `servo_settle_ms` (lado PC) desde o último `pan,tilt`. |
-
-O **cooldown** e o **assentamento do servo** (`servo_settle_ms` em `python/config.yaml`) são aplicados no **Python**; o Arduino só recebe as linhas na ordem enviada.
-
-## Testar sem câmera / sem YOLO
+O módulo `arduino.app_utils.Bridge` **não** está no PyPI; na UNO Q podes instalar a *wheel* publicada no repositório **app-bricks-py** (versão actual no [GitHub Releases](https://github.com/arduino/app-bricks-py/releases)), por exemplo:
 
 ```bash
 cd python
-python -m pigeon_detection test_serial --port COM4
+source .venv/bin/activate
+pip install "https://github.com/arduino/app-bricks-py/releases/download/release%2F0.8.0/arduino_app_bricks-0.8.0-py3-none-any.whl"
+pip install msgpack
 ```
 
-(Ajusta `--port`: Windows `COMn`, Linux `/dev/ttyUSB0` ou `/dev/ttyACM0`.)
+(Substitui o URL pela versão mais recente se necessário; o fórum Arduino lista também `uv add` com o mesmo URL.)
 
-## Afinar no `python/config.yaml`
+No **PC Windows** só para desenvolvimento sem UNO Q: ou `pip install` da mesma *wheel* (se compatível), ou usa `serial.transport: pyserial` e uma porta `COMn` com adaptador USB–UART 3,3 V (fluxo legado **não** suportado pelo sketch actual do repositório — o `.ino` usa só Bridge).
 
-- **`camera.width` / `height`:** por defeito **1280×720**; o pipeline imprime o que o *driver* reporta em `GET /api/status`.
-- **`tracking.max_infer_hz`:** teto de inferências YOLO por segundo (ex. `3`); `0` = sem limite. Ver [README.md](../README.md).
-- **`servo.invert` / tilt / `detection.cooldown_seconds` / `detection.servo_settle_ms` / `detection.led_pulse_ms`:** ver comentários no YAML, na página **Definições** da web (`/settings`) e no [README.md](../README.md).
+---
 
-## Substituir o LED por um solenóide (válvula de jato)
+## 2. Serviço `arduino-router`
 
-O LED consome miliamperes; uma **bobina** puxa centenas de mA e gera picos de tensão.
+Para o modo **bridge**, o **arduino-router** deve estar **a correr** (o oposto do fluxo antigo com pyserial em `ttyHS1`). O cliente Python liga ao *socket* Unix por defeito (`unix:///var/run/arduino-router.sock` — definido na biblioteca).
 
-1. **Nunca** ligues a bobina directamente a um pino digital do Arduino.
-2. Usa um **transistor N-MOSFET** ou **módulo relé**, com **GND comum** ao Mega.
-3. **Diodo de roda livre** em antiparalelo com a bobina.
-4. Alimenta o solenóide conforme o datasheet. O pino do Arduino só comanda a **gate** ou a entrada do módulo.
-5. O mesmo **`LED_PIN`** pode ser o sinal de **500 ms** no firmware (`LED_PULSE_MS`); ajusta a duração se a válvula não permitir energização contínua.
+---
 
-## Migrar tudo para Raspberry Pi
+## 3. Firmware MCU (`arduino/servo_serial/servo_serial.ino`)
 
-### Opção A — Manter o Arduino
+- Placa: **Arduino UNO Q** (core Zephyr, FQBN típico `arduino:zephyr:unoq`).
+- Biblioteca: **Arduino_RouterBridge** (como no exemplo Linux Blink).
+- No `setup()`: `Bridge.begin();` e `Bridge.provide_safe` para:
+  - **`set_servo_angles`** `(int pan, int tilt)` — `Servo` em **D9** / **D10**
+  - **`detection_led_pulse`** `(int ms)` — impulso em **D7**
+  - **`pigeon_ping`** — devolve `1` (teste de ligação ao arrancar o pipeline)
 
-1. Repo no Pi, `cd python`, `venv`, `pip install -r requirements.txt`.
-2. `serial.port` → `/dev/ttyUSB0` ou `/dev/ttyACM0`.
-3. Webcam USB ou Pi Camera; API + galeria web como no PC (`python -m pigeon_detection serve`, `cd web && npm run dev`).
-4. O **gargalo** de FPS costuma ser a inferência YOLO no Pi, não o Arduino — as mesmas notas de `imgsz` / modelo / CPU da opção B aplicam-se à visão.
+`provide_safe` corre no contexto da `loop()`, adequado a `Servo.write` e `digitalWrite`.
 
-### Opção B — Sem Arduino
+### Ligações (cabeçalho estilo UNO)
 
-- **Servos:** `gpiozero` ou **PCA9685** (I2C).
-- **“Jato”:** GPIO + transistor/relé com o mesmo conceito de pulso.
-- **Performance (YOLO na CPU):** depende do modelo de Pi, resolução da câmara e `yolo.imgsz`. Um **Pi 4/5** com `yolov8n.pt`, `imgsz` 640 e vídeo moderado pode ser **utilizável** com alguns FPS; **1280×720 + imgsz 960** fica **pesado** só em CPU. Para uso contínuo aconselha-se: baixar `imgsz`, usar modelo **nano**, eventualmente **frame skip** (inferir 1 de cada N frames) no código, ou um acelerador (**USB Coral**, Hailo, etc.). Um **Pi Zero / 3** fica rapidamente aquém para este pipeline completo.
+| Função | Pino |
+|--------|------|
+| Pan | **D9** |
+| Tilt | **D10** |
+| LED (+ resistor) | **D7** |
 
-### Resumo
+Servos: **5 V** de fonte externa com **GND comum**; sinais a **3,3 V** (muitos SG90 aceitam; se falharem, *level shifter*).
 
-| Peça | No PC actual | No Pi (opção A) | No Pi (opção B) |
-|------|----------------|------------------|-----------------|
-| Visão + YOLO | PC | Pi | Pi |
-| Serial → Mega | USB | USB | — |
-| Servos / LED | Mega | Mega | GPIO / PCA9685 |
+---
 
-Para detalhes de software, vê o [README.md](../README.md).
+## 4. Configuração Python (`python/config.yaml`)
+
+```yaml
+serial:
+  transport: bridge   # ou pyserial só para texto cru em `port` (outro sketch)
+  port: /dev/ttyHS1   # usado apenas se transport=pyserial
+  baud_rate: 115200
+```
+
+- **`bridge`**: não uses pyserial em `ttyHS1`; o pipeline chama `Bridge.call(...)`.
+- **`pyserial`**: protocolo antigo com linhas `pan,tilt` e `D,ms` (outro firmware).
+
+---
+
+## 5. Teste rápido
+
+Com o sketch carregado e o router a correr:
+
+```bash
+cd python
+source .venv/bin/activate
+python -m pigeon_detection.test_serial --transport bridge
+```
+
+---
+
+## 6. Colocar o **projecto inteiro** na UNO Q (sem copiar ficheiro a ficheiro)
+
+O código **não** “vai todo para dentro do chip” de uma pasta só: o **MPU** (Linux) guarda o repositório; o **MCU** só leva o **sketch** quando fazes *upload* no Arduino IDE / CLI. Para o lado Linux, o habitual é **uma cópia do repositório** na placa, actualizada em bloco:
+
+### A) Repositório Git (recomendado)
+
+1. No PC: envia o código para o **GitHub/GitLab** (ou `git bundle` num ficheiro único).
+2. Na UNO Q (terminal ou SSH):
+
+```bash
+cd ~
+git clone https://github.com/TEU_USER/taubeerkennung.git
+cd taubeerkennung/python && python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+# + wheel do Bridge (secção 1)
+cd ../web && npm ci && npm run build   # ou npm install
+```
+
+Depois, para actualizar **tudo de uma vez**: `cd ~/taubeerkennung && git pull`.
+
+### B) Cópia em bloco a partir do Windows (sem Git na placa)
+
+Com **OpenSSH** no Windows e `sshd` na UNO Q (ou IP na rede), a partir de **PowerShell** na pasta do projecto:
+
+```powershell
+scp -r C:\projects\taubeerkennung usuario@IP_DA_UNO_Q:/home/usuario/
+```
+
+Ou, com **WSL** / `rsync` (eficiente em actualizações):
+
+```bash
+rsync -avz --exclude 'python/.venv' --exclude 'web/node_modules' /mnt/c/projects/taubeerkennung/ usuario@IP_DA_UNO_Q:~/taubeerkennung/
+```
+
+Excluir `.venv` e `node_modules` evita copiar milhões de ficheiros; na UNO Q recrias com `pip install` / `npm ci`.
+
+### C) IDE remoto
+
+**VS Code / Cursor “Remote SSH”** ligado à UNO Q: abres a pasta remota `~/taubeerkennung` e editas directamente na placa — continua a ser um clone Git ou uma pasta `rsync`, mas **sem** cópia manual ficheiro a ficheiro no dia a dia.
+
+### Sketch no MCU
+
+O `.ino` continua a ser **flash** pelo Arduino IDE 2 ou `arduino-cli` apontando para `arduino:zephyr:unoq`; isso é **um binário** para o STM32, não a pasta `python/` inteira.
+
+---
+
+## 7. Solenóide
+
+Igual ao guia anterior: nunca ligar a bobina directamente ao pino; MOSFET/relé, díodo de roda livre, GND comum.
+
+---
+
+## Resumo
+
+| Componente | Função |
+|------------|--------|
+| `arduino-router` | Encaminha RPC entre Linux e MCU |
+| Python `Bridge.call` | Comandos de servo e LED |
+| Sketch `provide_safe` | Executa hardware no MCU |
+
+Para **Docker** (`docker compose` na raiz do repo), vê [DOCKER.md](DOCKER.md).
+
+Para detalhes de API web/YOLO, vê o [README.md](../README.md).

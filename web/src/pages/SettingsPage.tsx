@@ -6,6 +6,7 @@ import {
   Button,
   Group,
   Loader,
+  NativeSelect,
   NumberInput,
   Stack,
   Switch,
@@ -149,8 +150,8 @@ export function SettingsPage() {
         <div>
           <Title order={1}>Einstellungen</Title>
           <Text c="dimmed" mt={4}>
-            Parameter für Python-Server, Erkennung, Servos und Serial (Arduino). Mega-Pins sind hier
-            nicht editierbar.
+            Parameter für Python-Server, Erkennung, Servos und Serial (UNO Q MCU). Pin-Belegung nur im
+            Firmware-Sketch, nicht hier.
           </Text>
         </div>
         <Button component={Link} to="/" variant="subtle" size="sm">
@@ -584,25 +585,41 @@ export function SettingsPage() {
         </Accordion.Item>
 
         <Accordion.Item value="serial">
-          <Accordion.Control>Serial (Arduino)</Accordion.Control>
+          <Accordion.Control>MCU / Serial</Accordion.Control>
           <Accordion.Panel>
             <Stack gap="md">
               <Alert variant="light" color="yellow">
-                Port oder Baudrate gilt erst nach Neustart des Python-Prozesses (Pipeline oder
-                Server stoppen und starten).
+                Transport, Port oder Baudrate gilt erst nach Neustart des Python-Prozesses (Pipeline
+                oder Server stoppen und starten).
               </Alert>
+              <NativeSelect
+                label="Transport"
+                description="UNO Q: bridge (Router, wie Linux-Blink-Beispiel). pyserial nur für Roh-Text / USB-UART."
+                data={[
+                  { value: 'bridge', label: 'bridge — Router RPC (arduino-router)' },
+                  { value: 'pyserial', label: 'pyserial — Textzeilen auf serieller Port' },
+                ]}
+                value={cfg.serial.transport ?? 'bridge'}
+                onChange={(value) =>
+                  setConfig((c) =>
+                    c && (value.currentTarget.value === 'bridge' || value.currentTarget.value === 'pyserial')
+                      ? patchSection(c, 'serial', { transport: value.currentTarget.value })
+                      : c,
+                  )
+                }
+              />
               <TextInput
-                label="Port"
-                description="z. B. COM4 (Windows), /dev/ttyUSB0 (Linux/Pi)"
+                label="Port (nur pyserial)"
+                description="z. B. /dev/ttyHS1 oder COM4. Bei transport=bridge wird der Router-Socket genutzt."
                 value={cfg.serial.port}
                 onChange={(e) =>
                   setConfig((c) =>
-                    c ? patchSection(c, 'serial', { port: e.currentTarget.value }) : c,
+                    c ? patchSection(c, 'serial', { port: e.currentTarget?.value }) : c,
                   )
                 }
               />
               <NumberInput
-                label="Baud rate"
+                label="Baud rate (nur pyserial)"
                 min={9600}
                 step={9600}
                 value={cfg.serial.baud_rate}

@@ -1,5 +1,5 @@
 ---
-description: Detecção de pombas — servos, solenóide, Arduino Mega, migração Pi, docs e desempenho
+description: Detecção de pombas — servos, solenóide, Arduino UNO Q (MPU+MCU), docs e desempenho
 alwaysApply: true
 ---
 
@@ -8,13 +8,13 @@ alwaysApply: true
 ## System context
 
 - **Goal**: Detect pigeons, drive **two servos** to the correct angles, then activate a **solenoid** for a water jet.
-- **Current stack**: **PC/Pi** runs **`python/pigeon_detection`** (YOLO + FastAPI); **web/** React gallery + `/live` MJPEG link; **Arduino Mega** for servos; **green LED** simulates solenoid.
-- **Planned stack**: **Raspberry Pi** — treat migration as ongoing; keep migration notes accurate whenever behavior or interfaces change.
+- **Current stack**: **Arduino UNO Q MPU (Debian)** runs **`python/pigeon_detection`** (YOLO + FastAPI); **web/** React gallery + `/live` MJPEG link; **UNO Q MCU (Zephyr sketch + Arduino_RouterBridge)** drives servos + **LED** via **`Bridge.call`** through **`arduino-router`** (same model as Arduino “Linux Blink” examples). Optional **`pyserial`** transport is legacy text on a UART. **PC** may use `--no-serial` or `transport: pyserial` for bring-up.
 
 ## Documentation
 
 - Maintain **`docs/`** with **assembly / wiring instructions** (hardware steps, pin map, power, safety). Add or update these when mounts, pins, or components change.
-- Keep **Raspberry Pi migration documentation** in sync with the real codebase and serial/protocol contracts (do not let docs describe obsolete pins or message formats).
+- Keep **Arduino UNO Q deployment notes** in sync with how you actually run the stack (serial device path, camera, power). Do not describe obsolete hosts or ports.
+- Optional **Docker** layout lives at repo root (`docker-compose.yml`, `docker/`); when changing runtime assumptions (ports, volumes, Bridge socket), update **`docs/DOCKER.md`**.
 
 ## Arduino firmware
 

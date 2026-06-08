@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
 class SerialConfig(BaseModel):
-    port: str = "COM4"
+    """transport=bridge: UNO Q arduino-router + sketch RPC (default). transport=pyserial: legacy text lines."""
+
+    transport: Literal["bridge", "pyserial"] = "bridge"
+    port: str = "/dev/ttyHS1"
     baud_rate: int = 115200
 
 

@@ -9,10 +9,10 @@ from typing import Any, Callable
 
 import cv2
 import numpy as np
-import serial
 from ultralytics import YOLO
 
 from .detections import save_detection_frame
+from .mcu_output import McuOutput, open_mcu_output
 from .settings import load_config
 from .tracking_core import (
     draw_overlay,
@@ -103,7 +103,7 @@ class TrackingPipeline:
     def _run(self) -> None:
         self._set_status(running=True, last_error=None)
         cap: cv2.VideoCapture | None = None
-        ser: serial.Serial | None = None
+        mcu: McuOutput | None = None
         model: YOLO | None = None
 
         try:
@@ -134,11 +134,11 @@ class TrackingPipeline:
 
             if self._use_serial:
                 try:
-                    ser = serial.Serial(ser_cfg["port"], int(ser_cfg["baud_rate"]), timeout=0.2)
-                    time.sleep(2.0)
+                    mcu = open_mcu_output(ser_cfg, use_serial=True)
+                    time.sleep(0.5)
                     self._set_status(serial_connected=True)
-                except serial.SerialException as e:
-                    raise RuntimeError(f"Serial open failed: {e}") from e
+                except Exception as e:
+                    raise RuntimeError(f"MCU / serial init failed: {e}") from e
             else:
                 self._set_status(serial_connected=False)
 
@@ -249,8 +249,8 @@ class TrackingPipeline:
                             abs(pan_cmd - last_sent_pan) >= deadband
                             or abs(tilt_cmd - last_sent_tilt) >= deadband
                         )
-                    if should_send and ser is not None:
-                        ser.write(f"{pan_cmd},{tilt_cmd}\n".encode("ascii"))
+                    if should_send and mcu is not None:
+                        mcu.send_servo(pan_cmd, tilt_cmd)
                         last_sent_pan = pan_cmd
                         last_sent_tilt = tilt_cmd
                         last_servo_cmd_mono = time.monotonic()
@@ -259,15 +259,15 @@ class TrackingPipeline:
                 if target_xyxy is not None and detect_cooldown_s >= 0.0:
                     now = time.monotonic()
                     if last_detection_mono is None or (now - last_detection_mono) >= detect_cooldown_s:
-                        if servo_settle_s <= 0.0 or ser is None:
+                        if servo_settle_s <= 0.0 or mcu is None:
                             settle_ok = True
                         else:
                             settle_ok = last_servo_cmd_mono is not None and now >= (
                                 last_servo_cmd_mono + servo_settle_s
                             )
                         if settle_ok:
-                            if ser is not None:
-                                ser.write(f"D,{led_pulse_ms}\n".encode("ascii"))
+                            if mcu is not None:
+                                mcu.send_detection_pulse(led_pulse_ms)
                             last_detection_mono = now
                             detection_fired = True
 
@@ -295,6 +295,6 @@ class TrackingPipeline:
         finally:
             if cap is not None:
                 cap.release()
-            if ser is not None:
-                ser.close()
+            if mcu is not None:
+                mcu.close()
             self._set_status(running=False, serial_connected=False)

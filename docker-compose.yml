@@ -1,0 +1,34 @@
+# Pigeon detection stack: Python API + optional nginx front-end.
+#
+# Typical first run (Linux host with /dev/video0):
+#   docker compose up --build
+#
+# UNO Q / Linux: uncomment device and arduino-router socket lines below as needed.
+# Windows Docker Desktop: webcam pass-through is limited; prefer running API on UNO Q Linux or use --no-serial for dev.
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.api
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./python/config.yaml:/app/python/config.yaml
+      - ./python/data:/app/python/data
+      # UNO Q (Router Bridge): add the line below on the board so Bridge uses the host socket
+      # - /var/run/arduino-router.sock:/var/run/arduino-router.sock
+    # Webcam (Linux host): uncomment when /dev/video0 exists on the host
+    # devices:
+    #   - /dev/video0:/dev/video0
+    # group_add:
+    #   - video
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.web
+    ports:
+      - "8080:80"
+    depends_on:
+      - api

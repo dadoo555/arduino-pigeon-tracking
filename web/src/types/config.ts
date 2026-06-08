@@ -1,6 +1,7 @@
 /** Mirrors python/pigeon_detection/api/schemas.py AppConfig */
 
 export interface SerialConfig {
+  transport?: 'bridge' | 'pyserial'
   port: string
   baud_rate: number
 }
@@ -70,7 +71,7 @@ export interface PipelineStatus {
 }
 
 export const defaultAppConfig: AppConfig = {
-  serial: { port: 'COM4', baud_rate: 115200 },
+  serial: { transport: 'bridge', port: '/dev/ttyHS1', baud_rate: 115200 },
   camera: { index: 0, width: 1280, height: 720 },
   yolo: {
     model: 'yolov8n.pt',

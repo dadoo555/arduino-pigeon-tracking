@@ -1,0 +1,32 @@
+# API + YOLO pipeline (FastAPI). Build from repository root:
+#   docker compose build api
+#
+# Optional Arduino Bridge wheel (UNO Q): pass at build time, e.g.
+#   docker compose build --build-arg ARDUINO_BRICKS_WHEEL="https://github.com/.../arduino_app_bricks-....whl" api
+FROM python:3.11-slim-bookworm
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        ffmpeg \
+        libglib2.0-0 \
+        libgomp1 \
+        libsm6 \
+        libxext6 \
+        libxrender1 \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app/python
+
+COPY python/requirements.txt ./requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt
+
+ARG ARDUINO_BRICKS_WHEEL=""
+RUN if [ -n "$ARDUINO_BRICKS_WHEEL" ]; then pip install --no-cache-dir "$ARDUINO_BRICKS_WHEEL"; fi
+
+COPY python/ .
+
+ENV PYTHONUNBUFFERED=1
+
+EXPOSE 8000
+
+CMD ["python", "-m", "pigeon_detection", "serve", "--host", "0.0.0.0"]

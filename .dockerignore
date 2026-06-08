@@ -1,0 +1,9 @@
+.git
+.github
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+python/.venv
+web/node_modules
+web/dist
+.cursor

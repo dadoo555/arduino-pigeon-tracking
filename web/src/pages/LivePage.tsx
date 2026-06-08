@@ -65,7 +65,7 @@ export function LivePage() {
         </Button>
         <Text size="sm" c="dimmed">
           <IconLink size={14} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-          Auf einem anderen Gerät im Netzwerk diese URL mit der <strong>IP</strong> des PC/Pi öffnen
+          Auf einem anderen Gerät im Netzwerk diese URL mit der <strong>IP</strong> des PCs oder des Arduino UNO Q öffnen
           (z. B. <code>http://192.168.1.50:5173/live</code>), nicht <code>localhost</code>.
         </Text>
       </Group>
