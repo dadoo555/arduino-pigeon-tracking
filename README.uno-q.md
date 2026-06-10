@@ -145,7 +145,7 @@ Muitas webcams USB criam **vários** nós `/dev/videoN`: o **primeiro** pode ser
 
 #### Só aparecem «Qualcomm Venus» (encoder / decoder)?
 
-Se `v4l2-ctl --list-devices` mostra **apenas** linhas como *Qualcomm Venus video decoder* e *… encoder* em `/dev/video0` / `/dev/video1`, isso são **interfaces do codec de hardware da SoC**, **não** uma webcam UVC. O OpenCV não deve usar estes nós como câmera de captura; o problema é que **a câmera física ainda não aparece como dispositivo V4L2** (ou usa outra pilha, p.ex. *libcamera*, consoante a imagem Debian da placa).
+Se `v4l2-ctl --list-devices` mostra **apenas** linhas como *Qualcomm Venus video decoder* e *… encoder* em `/dev/video0` / `/dev/video1`, isso são **interfaces do codec de hardware da SoC**, **não** uma webcam UVC. **Não** configures `camera.device` para esses nós: o pipeline não tem de onde capturar até existir uma entrada UVC (ou outro dispositivo de *video capture* real) na lista. Um aviso do OpenCV do tipo «can't be used to capture by name» ao usar `video1` também podia aparecer ao abrir o caminho em texto com o backend V4L2 — o código do projecto passa a abrir `/dev/videoN` pelo **índice numérico** `N` em Linux para evitar isso; mesmo assim, Venus **não** substitui uma webcam. Se só vês Venus, o problema continua a ser **a câmara física ainda não exposta como captura V4L2** (ou outra pilha, p.ex. *libcamera*, consoante a imagem Debian da placa).
 
 Passos úteis na UNO Q (SSH):
 

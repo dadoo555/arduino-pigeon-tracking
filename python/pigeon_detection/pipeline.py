@@ -31,12 +31,20 @@ def open_video_capture(cam_cfg: dict[str, Any]) -> cv2.VideoCapture:
 
     Many USB cameras expose several V4L2 nodes; ``/dev/video0`` is often metadata or
     a non-capture interface. Prefer ``camera.device`` (e.g. ``/dev/video1``) when index 0 fails.
+
+    On Linux, ``/dev/videoN`` is opened as V4L2 **by numeric index** (``N``), not as a path
+    string: several OpenCV builds warn ``can't be used to capture by name`` and fail when
+    using ``VideoCapture("/dev/video1", CAP_V4L2)``.
     """
     raw = cam_cfg.get("device")
     path = raw.strip() if isinstance(raw, str) else ""
     if path:
-        # Explicit path: use V4L2 backend on Linux device nodes to avoid FFmpeg mis-probing.
+        # Linux V4L2: use device index so the backend captures by index (avoids OpenCV
+        # "can't be used to capture by name" with CAP_V4L2 + path string).
         if path.startswith("/dev/video") and sys.platform == "linux":
+            suffix = path.removeprefix("/dev/video")
+            if suffix.isdigit():
+                return cv2.VideoCapture(int(suffix), cv2.CAP_V4L2)
             return cv2.VideoCapture(path, cv2.CAP_V4L2)
         return cv2.VideoCapture(path)
     index = int(cam_cfg.get("index", 0))
