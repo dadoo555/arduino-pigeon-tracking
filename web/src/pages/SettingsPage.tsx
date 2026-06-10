@@ -458,9 +458,10 @@ export function SettingsPage() {
                 label="Modell"
                 description="Pfad oder Dateiname der .pt-Datei (Pipeline-Neustart kann nötig sein)."
                 value={cfg.yolo.model}
-                onChange={(e) =>
-                  setConfig((c) => (c ? patchSection(c, 'yolo', { model: e.currentTarget.value }) : c))
-                }
+                onChange={(e) => {
+                  const model = e.currentTarget.value
+                  setConfig((c) => (c ? patchSection(c, 'yolo', { model }) : c))
+                }}
               />
               <Group grow>
                 <NumberInput
@@ -550,15 +551,10 @@ export function SettingsPage() {
                 description="z. B. /dev/video1 — leer lassen, um den Index zu nutzen. Auf Linux ist /dev/video0 oft kein Capture-Node."
                 placeholder="/dev/video1"
                 value={cfg.camera.device ?? ''}
-                onChange={(e) =>
-                  setConfig((c) =>
-                    c
-                      ? patchSection(c, 'camera', {
-                          device: e.currentTarget.value.trim() || null,
-                        })
-                      : c,
-                  )
-                }
+                onChange={(e) => {
+                  const device = e.currentTarget.value.trim() || null
+                  setConfig((c) => (c ? patchSection(c, 'camera', { device }) : c))
+                }}
               />
               <NumberInput
                 label="Geräteindex"
@@ -616,23 +612,23 @@ export function SettingsPage() {
                   { value: 'pyserial', label: 'pyserial — Textzeilen auf serieller Port' },
                 ]}
                 value={cfg.serial.transport ?? 'bridge'}
-                onChange={(value) =>
+                onChange={(event) => {
+                  const transport = event.currentTarget.value
                   setConfig((c) =>
-                    c && (value.currentTarget.value === 'bridge' || value.currentTarget.value === 'pyserial')
-                      ? patchSection(c, 'serial', { transport: value.currentTarget.value })
+                    c && (transport === 'bridge' || transport === 'pyserial')
+                      ? patchSection(c, 'serial', { transport })
                       : c,
                   )
-                }
+                }}
               />
               <TextInput
                 label="Port (nur pyserial)"
                 description="z. B. /dev/ttyHS1 oder COM4. Bei transport=bridge wird der Router-Socket genutzt."
                 value={cfg.serial.port}
-                onChange={(e) =>
-                  setConfig((c) =>
-                    c ? patchSection(c, 'serial', { port: e.currentTarget?.value }) : c,
-                  )
-                }
+                onChange={(e) => {
+                  const port = e.currentTarget.value
+                  setConfig((c) => (c ? patchSection(c, 'serial', { port }) : c))
+                }}
               />
               <NumberInput
                 label="Baud rate (nur pyserial)"
@@ -663,11 +659,10 @@ export function SettingsPage() {
               <TextInput
                 label="Host"
                 value={cfg.server.host}
-                onChange={(e) =>
-                  setConfig((c) =>
-                    c ? patchSection(c, 'server', { host: e.currentTarget.value }) : c,
-                  )
-                }
+                onChange={(e) => {
+                  const host = e.currentTarget.value
+                  setConfig((c) => (c ? patchSection(c, 'server', { host }) : c))
+                }}
               />
               <Group grow>
                 <NumberInput

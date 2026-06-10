@@ -158,6 +158,16 @@ ls -l /dev/video*
 - Com **webcam USB**: em `lsusb` deves ver algo como *UVC Camera*, *Logitech*, etc.; ao ligar, `dmesg` costuma mencionar `uvcvideo` e novos `/dev/video*`.
 - Se **nada** de câmera UVC aparece: cabo/porta USB, alimentação, ou imagem/kernel sem driver para esse sensor — consulta a documentação da placa para câmera **MIPI / CSI** (pode não ser `/dev/video` simples como num PC).
 
+#### UNO Q: VIN, `usb_vbus: disabling` e `lsusb` só com *root hubs*
+
+Com **alimentação por VIN**, o **USB-C da placa não fornece 5 V** aos periféricos (mensagem típica `usb_vbus: disabling` no `dmesg`). Um **hub com fonte própria** resolve a alimentação da **webcam** e das portas *downstream*, mas o **uplink USB-C (dados)** para a UNO Q ainda precisa do controlador em modo **host**; sem isso, `lsusb` fica só com *root hubs*.
+
+1. Montar *debugfs* (se ainda não existir): `sudo mount -t debugfs none /sys/kernel/debug`
+2. Forçar *host*: `sudo sh -c 'echo host > /sys/kernel/debug/usb/4e00000.usb/mode'`
+3. Confirmar: `sudo cat /sys/kernel/debug/usb/4e00000.usb/mode` → deve mostrar `host`.
+4. **Ciclo físico**: desliga o **USB-C** entre a placa e o hub, espera uns segundos, volta a ligar; noutro terminal `sudo dmesg -w` — deves ver tentativas de enumeração; depois `lsusb` / `lsusb -t`.
+5. **Arranque sem nada no USB-C** costuma ser mais fiável: arranca sem cabo, corre o passo 2 (ou um serviço `systemd` no arranque), **só depois** liga o hub (**USB-C ↔ USB-C** no *uplink*). Vê [Connecting USB Camera to Uno Q](https://forum.arduino.cc/t/connecting-usb-camera-to-uno-q/1412062) e [Webcam present but not detected](https://forum.arduino.cc/t/webcam-present-but-not-detected/1430972); para automatizar o `echo host`, [arduino-uno-q-usb-fix](https://github.com/Psalmustrack/arduino-uno-q-usb-fix). Actualiza a imagem Debian com a ferramenta oficial da Arduino se o comportamento persistir.
+
 Só depois de existir uma entrada **com o nome do fabricante da câmera** (webcam) em `v4l2-ctl --list-devices` faz sentido definir `camera.device` para o `/dev/videoN` dessa entrada.
 
 Na placa (SSH), lista completa:
