@@ -41,6 +41,7 @@ Edita [`python/config.yaml`](python/config.yaml):
 | `serial.port` | Só relevante para `transport: pyserial` (não é o fluxo por defeito do MCU actual). |
 | `camera.index` | `0` = primeira webcam (OpenCV). |
 | `camera.device` | Opcional (Linux): caminho V4L2, p.ex. `/dev/video1`, quando `video0` não é captura — vê [README.uno-q.md](README.uno-q.md). |
+| `server.mjpeg_preview_max_width` | **0** = desligado. Na UNO Q (CPU lenta) usa **640** para o `/live` actualizar entre inferências YOLO — vê [README.uno-q.md](README.uno-q.md) (*Desempenho*). |
 
 Arranca o servidor:
 

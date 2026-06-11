@@ -125,6 +125,40 @@ python -c "from arduino.app_utils import Bridge; print('arduino ok')"
 
 *(Substitui o URL pela versão actual se precisares de dependências mais novas.)*
 
+### «Illegal instruction» ao arrancar `python -m pigeon_detection serve`
+
+O MPU da UNO Q usa **Cortex-A53** (ARMv8.0‑A), **sem GPU NVIDIA**. Duas causas frequentes de **SIGILL** com PyTorch:
+
+1. **Wheel com sufixo `+cu…` (CUDA)** — instalada por engano a partir do *index* predefinido ou de outro ambiente. Não é adequada à placa; o `import torch` pode até imprimir a versão, mas a **primeira inferência** do YOLO (thread do *pipeline*) rebenta com *Illegal instruction*.
+2. **Wheel CPU `aarch64` demasiado recente** — binários com instruções **ARMv8.1 (LSE)** que o A53 não suporta (vê [PyTorch #174344](https://github.com/pytorch/pytorch/issues/174344)).
+
+**Ver a variante instalada:**
+
+```bash
+source .venv/bin/activate
+python -c "import torch; print(torch.__version__)"
+```
+
+Se aparecer **`+cu`** (ex. `2.12.0+cu130`), **remove e reinstala só CPU** a partir do *index* oficial CPU (nunca mistures com o *default* PyPI só para `torch`):
+
+```bash
+pip uninstall -y torch torchvision
+pip install "torch==2.8.0" "torchvision==0.23.0" --index-url https://download.pytorch.org/whl/cpu
+pip install -r requirements.txt
+```
+
+Se o segundo comando (`import torch`) **já** rebentar, ou após CPU ainda houver SIGILL, experimenta outro par **2.6.x** / **torchvision** correspondente no mesmo *index* `cpu`, ou *wheel* comunitária para **armv8‑a** sem LSE.
+
+**Sanidade antes de `serve`:**
+
+```bash
+python -c "import numpy, cv2; print('numpy+opencv ok')"
+python -c "import torch; print('torch', torch.__version__)"
+python -c "from ultralytics import YOLO; YOLO('yolov8n.pt'); print('yolo load ok')"
+```
+
+A versão impressa deve ser **CPU** (sem `+cu`). Só então `python -m pigeon_detection serve`.
+
 ### Configuração `config.yaml`
 
 Garante pelo menos:
@@ -162,6 +196,8 @@ ls -l /dev/video*
 
 Com **alimentação por VIN**, o **USB-C da placa não fornece 5 V** aos periféricos (mensagem típica `usb_vbus: disabling` no `dmesg`). Um **hub com fonte própria** resolve a alimentação da **webcam** e das portas *downstream*, mas o **uplink USB-C (dados)** para a UNO Q ainda precisa do controlador em modo **host**; sem isso, `lsusb` fica só com *root hubs*.
 
+**Receita comum (ex.: robótica com 12 V no VIN):** manténs a placa no **VIN**; ligas um **hub USB-C com *Power Delivery* pass-through** — o cabo integrado do hub vai ao USB-C da UNO Q, um **carregador PD** entra na porta **PD IN** do hub, e a **webcam** (ou outro USB) fica nas portas *downstream* do hub. Assim tens **dados** para a SoC e **5 V** para os dispositivos sem depender do VBUS que a placa não fornece com VIN.
+
 1. Montar *debugfs* (se ainda não existir): `sudo mount -t debugfs none /sys/kernel/debug`
 2. Forçar *host*: `sudo sh -c 'echo host > /sys/kernel/debug/usb/4e00000.usb/mode'`
 3. Confirmar: `sudo cat /sys/kernel/debug/usb/4e00000.usb/mode` → deve mostrar `host`.
@@ -187,6 +223,15 @@ camera:
 Reinicia o pipeline (ou o serviço `systemd`). A partir deste repositório, `device` tem prioridade sobre `index` quando está preenchido.
 
 Edita com `nano python/config.yaml` ou pela UI web depois de o servidor estar de pé.
+
+#### Desempenho: `/live` (MJPEG) só actualiza a cada muitos segundos
+
+O *pipeline* corre **YOLO** no mesmo ciclo que gera o JPEG do *stream*. Num **Cortex-A53** uma única inferência em frame grande (`camera.width` × `height`, `yolo.imgsz` alto) pode levar **vários segundos** — durante esse tempo o MJPEG **não** muda.
+
+1. **`server.mjpeg_preview_max_width`** (ex. `640`): antes de cada inferência **throttled** (`tracking.max_infer_hz` > 0), o servidor envia um JPEG **redimensionado** para o *buffer* do `/api/stream/mjpeg`, para a pré-visualização acompanhar a câmara; depois da inferência volta a enviar o frame completo com *overlay*. Com `max_infer_hz: 0` (inferir **todos** os frames) esta pré-visualização fica **desligada** para não duplicar `imencode` em cada frame.
+2. **`yolo.imgsz`**: valores como **320** ou **416** reduzem muito o custo da rede em CPU; **960** é pesado na UNO Q.
+3. **`camera.width` / `height`**: **640×480** (ou similar) alivia captura + pré-processamento.
+4. **`tracking.max_infer_hz`**: já limita quantas inferências por segundo; não acelera cada uma, mas evita fila constante a 100% CPU.
 
 ---
 

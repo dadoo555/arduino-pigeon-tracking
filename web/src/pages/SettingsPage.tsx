@@ -25,6 +25,7 @@ import {
   stopPipeline,
 } from '../api/client'
 import type { AppConfig, PipelineStatus } from '../types/config'
+import { defaultAppConfig } from '../types/config'
 
 function patchSection<K extends keyof AppConfig>(
   config: AppConfig,
@@ -59,8 +60,12 @@ export function SettingsPage() {
     setLoading(true)
     setError(null)
     try {
-      const [cfg, st] = await Promise.all([fetchConfig(), fetchPipelineStatus()])
-      setConfig(cfg)
+      const [raw, st] = await Promise.all([fetchConfig(), fetchPipelineStatus()])
+      const cfg = raw as AppConfig
+      setConfig({
+        ...cfg,
+        server: { ...defaultAppConfig.server, ...cfg.server },
+      })
       setTargetClassesText(formatTargetClasses(cfg.yolo.target_classes))
       setStatus(st)
     } catch (e) {
@@ -692,6 +697,22 @@ export function SettingsPage() {
                   }
                 />
               </Group>
+              <NumberInput
+                label="MJPEG-Vorschau max. Breite (px, 0 = aus)"
+                description="Vor langsamer YOLO-Inferenz kleines Bild für /live (UNO Q: z. B. 640)."
+                min={0}
+                max={3840}
+                value={cfg.server.mjpeg_preview_max_width}
+                onChange={(v) =>
+                  setConfig((c) =>
+                    c
+                      ? patchSection(c, 'server', {
+                          mjpeg_preview_max_width: typeof v === 'number' ? v : 0,
+                        })
+                      : c,
+                  )
+                }
+              />
             </Stack>
           </Accordion.Panel>
         </Accordion.Item>

@@ -51,6 +51,7 @@ export interface ServerConfig {
   host: string
   port: number
   jpeg_quality: number
+  mjpeg_preview_max_width: number
 }
 
 export interface AppConfig {
@@ -108,5 +109,6 @@ export const defaultAppConfig: AppConfig = {
     host: '0.0.0.0',
     port: 8000,
     jpeg_quality: 80,
+    mjpeg_preview_max_width: 640,
   },
 }

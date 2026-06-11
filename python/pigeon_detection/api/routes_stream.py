@@ -11,8 +11,8 @@ from fastapi.responses import StreamingResponse
 router = APIRouter(tags=["stream"])
 
 BOUNDARY = b"frame"
-# ~15 FPS cap for MJPEG clients; pipeline may run faster internally
-STREAM_INTERVAL_S = 1.0 / 15.0
+# MJPEG poll interval; keep modest to limit bandwidth on the LAN / MCU boards
+STREAM_INTERVAL_S = 1.0 / 24.0
 
 
 async def _mjpeg_generator(request: Request):

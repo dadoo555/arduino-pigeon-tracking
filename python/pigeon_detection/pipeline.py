@@ -6,7 +6,8 @@ import sys
 import threading
 import time
 from dataclasses import dataclass
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 import cv2
 import numpy as np
@@ -51,6 +52,28 @@ def open_video_capture(cam_cfg: dict[str, Any]) -> cv2.VideoCapture:
     if sys.platform == "linux":
         return cv2.VideoCapture(index, cv2.CAP_V4L2)
     return cv2.VideoCapture(index)
+
+
+def _store_downscaled_preview_jpeg(
+    store: Callable[[bytes], None],
+    frame: np.ndarray,
+    *,
+    max_width: int,
+    jpeg_quality: int,
+) -> None:
+    """Encode a smaller JPEG before slow YOLO so MJPEG clients refresh on weak CPUs."""
+    if max_width <= 0:
+        return
+    h, w = frame.shape[:2]
+    if w > max_width:
+        nh = max(1, int(round(h * (max_width / float(w)))))
+        small = cv2.resize(frame, (max_width, nh), interpolation=cv2.INTER_AREA)
+    else:
+        small = frame
+    pq = min(max(1, int(jpeg_quality)), 72)
+    ok_enc, buf = cv2.imencode(".jpg", small, [int(cv2.IMWRITE_JPEG_QUALITY), pq])
+    if ok_enc:
+        store(buf.tobytes())
 
 
 @dataclass
@@ -144,6 +167,7 @@ class TrackingPipeline:
             det_cfg = cfg.get("detection", {})
             server_cfg = cfg.get("server", {})
             jpeg_quality = int(server_cfg.get("jpeg_quality", 80))
+            mjpeg_preview_max_width = int(server_cfg.get("mjpeg_preview_max_width", 0) or 0)
 
             cap = open_video_capture(cam_cfg)
             cap.set(cv2.CAP_PROP_FRAME_WIDTH, cam_cfg["width"])
@@ -209,6 +233,7 @@ class TrackingPipeline:
                     det_cfg = cfg.get("detection", {})
                     server_cfg = cfg.get("server", {})
                     jpeg_quality = int(server_cfg.get("jpeg_quality", 80))
+                    mjpeg_preview_max_width = int(server_cfg.get("mjpeg_preview_max_width", 0) or 0)
                     predict_kw = build_predict_kwargs(yolo_cfg)
                     min_area_ratio = float(track_cfg.get("min_area_ratio", 0.0))
                     max_area_ratio = float(track_cfg.get("max_area_ratio", 0.0) or 0.0)
@@ -239,6 +264,17 @@ class TrackingPipeline:
                     or last_infer_mono is None
                     or (now_loop - last_infer_mono) >= infer_min_interval_s
                 )
+                if (
+                    mjpeg_preview_max_width > 0
+                    and run_infer
+                    and infer_min_interval_s > 0.0
+                ):
+                    _store_downscaled_preview_jpeg(
+                        self._store_jpeg,
+                        frame,
+                        max_width=mjpeg_preview_max_width,
+                        jpeg_quality=jpeg_quality,
+                    )
                 if run_infer:
                     results = model.predict(source=frame, **predict_kw)[0]
                     last_infer_mono = now_loop

@@ -61,6 +61,8 @@ class ServerConfig(BaseModel):
     host: str = "0.0.0.0"
     port: int = 8000
     jpeg_quality: int = Field(default=80, ge=1, le=100)
+    # Downscaled JPEG pushed before each throttled YOLO run so MJPEG updates on slow CPUs (0 = off).
+    mjpeg_preview_max_width: int = Field(default=0, ge=0, le=3840)
 
 
 class AppConfig(BaseModel):
