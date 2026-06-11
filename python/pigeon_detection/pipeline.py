@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import queue
 import sys
 import threading
 import time
@@ -61,7 +62,7 @@ def _store_downscaled_preview_jpeg(
     max_width: int,
     jpeg_quality: int,
 ) -> None:
-    """Encode a smaller JPEG before slow YOLO so MJPEG clients refresh on weak CPUs."""
+    """Encode a smaller JPEG so MJPEG clients refresh while YOLO runs on a slow CPU."""
     if max_width <= 0:
         return
     h, w = frame.shape[:2]
@@ -75,6 +76,132 @@ def _store_downscaled_preview_jpeg(
     if ok_enc:
         store(buf.tobytes())
 
+
+def _store_jpeg_for_stream(
+    store: Callable[[bytes], None],
+    frame: np.ndarray,
+    *,
+    max_width: int,
+    jpeg_quality: int,
+) -> None:
+    """Prefer downscaled MJPEG on weak boards; full-frame encode is costly at 720p+."""
+    if max_width > 0:
+        _store_downscaled_preview_jpeg(
+            store, frame, max_width=max_width, jpeg_quality=jpeg_quality
+        )
+        return
+    ok_enc, buf = cv2.imencode(".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), jpeg_quality])
+    if ok_enc:
+        store(buf.tobytes())
+
+
+class _AsyncYoloWorker:
+    """Run model.predict off the capture loop so camera/MJPEG/servos stay responsive."""
+
+    def __init__(self, stop: threading.Event) -> None:
+        self._stop = stop
+        self._queue: queue.Queue[tuple[np.ndarray, int, int]] = queue.Queue(maxsize=1)
+        self._lock = threading.Lock()
+        self._target_xyxy: tuple[float, float, float, float] | None = None
+        self._last_infer_mono: float | None = None
+        self._thread: threading.Thread | None = None
+        self._model: YOLO | None = None
+        self._predict_kw: dict[str, Any] = {}
+        self._class_ids: set[int] = set()
+        self._min_area_ratio = 0.0
+        self._max_area_ratio = 0.0
+
+    def start(
+        self,
+        model: YOLO,
+        predict_kw: dict[str, Any],
+        class_ids: set[int],
+        *,
+        min_area_ratio: float,
+        max_area_ratio: float,
+    ) -> None:
+        self._model = model
+        self.update_config(
+            predict_kw, class_ids, min_area_ratio=min_area_ratio, max_area_ratio=max_area_ratio
+        )
+        self._thread = threading.Thread(target=self._loop, name="yolo-worker", daemon=True)
+        self._thread.start()
+
+    def update_config(
+        self,
+        predict_kw: dict[str, Any],
+        class_ids: set[int],
+        *,
+        min_area_ratio: float,
+        max_area_ratio: float,
+    ) -> None:
+        with self._lock:
+            self._predict_kw = dict(predict_kw)
+            self._class_ids = set(class_ids)
+            self._min_area_ratio = min_area_ratio
+            self._max_area_ratio = max_area_ratio
+
+    def submit(self, frame: np.ndarray, frame_w: int, frame_h: int) -> None:
+        item = (frame.copy(), frame_w, frame_h)
+        try:
+            self._queue.put_nowait(item)
+        except queue.Full:
+            try:
+                self._queue.get_nowait()
+            except queue.Empty:
+                pass
+            self._queue.put_nowait(item)
+
+    def get_target(self) -> tuple[float, float, float, float] | None:
+        with self._lock:
+            return self._target_xyxy
+
+    def get_last_infer_mono(self) -> float | None:
+        with self._lock:
+            return self._last_infer_mono
+
+    def join(self, timeout: float = 5.0) -> None:
+        if self._thread is not None:
+            self._thread.join(timeout=timeout)
+
+    def _loop(self) -> None:
+        model = self._model
+        if model is None:
+            return
+        # First predict loads weights; keep it off the hot capture path.
+        try:
+            warm = np.zeros((320, 320, 3), dtype=np.uint8)
+            model.predict(source=warm, verbose=False, imgsz=320)
+        except Exception:
+            pass
+        while not self._stop.is_set():
+            try:
+                frame, frame_w, frame_h = self._queue.get(timeout=0.05)
+            except queue.Empty:
+                continue
+            with self._lock:
+                predict_kw = dict(self._predict_kw)
+                class_ids = set(self._class_ids)
+                min_area_ratio = self._min_area_ratio
+                max_area_ratio = self._max_area_ratio
+            try:
+                results = model.predict(source=frame, **predict_kw)[0]
+                target_xyxy = None
+                boxes = results.boxes
+                if boxes is not None and len(boxes):
+                    target_xyxy = pick_best_detection(
+                        boxes,
+                        class_ids,
+                        frame_w,
+                        frame_h,
+                        min_area_ratio,
+                        max_area_ratio,
+                    )
+                with self._lock:
+                    self._target_xyxy = target_xyxy
+                    self._last_infer_mono = time.monotonic()
+            except Exception:
+                continue
 
 @dataclass
 class PipelineStatus:
@@ -156,6 +283,7 @@ class TrackingPipeline:
         cap: cv2.VideoCapture | None = None
         mcu: McuOutput | None = None
         model: YOLO | None = None
+        yolo_worker: _AsyncYoloWorker | None = None
 
         try:
             cfg = load_config(self._config_path)
@@ -200,6 +328,15 @@ class TrackingPipeline:
             max_infer_hz = max(0.0, float(track_cfg.get("max_infer_hz", 0.0)))
             infer_min_interval_s = (1.0 / max_infer_hz) if max_infer_hz > 0.0 else 0.0
 
+            yolo_worker = _AsyncYoloWorker(self._stop)
+            yolo_worker.start(
+                model,
+                predict_kw,
+                class_ids,
+                min_area_ratio=min_area_ratio,
+                max_area_ratio=max_area_ratio,
+            )
+
             min_pan = float(servo_cfg["min_angle"])
             max_pan = float(servo_cfg["max_angle"])
             invert_pan = bool(servo_cfg.get("invert", False))
@@ -218,8 +355,7 @@ class TrackingPipeline:
             last_sent_tilt: int | None = None
             last_servo_cmd_mono: float | None = None
             last_detection_mono: float | None = None
-            last_infer_mono: float | None = None
-            cached_target_xyxy: tuple[float, float, float, float] | None = None
+            last_submit_mono: float | None = None
 
             while not self._stop.is_set():
                 if self._config_reload.is_set():
@@ -251,6 +387,12 @@ class TrackingPipeline:
                     servo_settle_s = max(0.0, float(det_cfg.get("servo_settle_ms", 0.0)) / 1000.0)
                     led_pulse_ms = max(1, min(60000, int(det_cfg.get("led_pulse_ms", 500))))
                     class_ids = resolve_class_ids(model.names, yolo_cfg["target_classes"])
+                    yolo_worker.update_config(
+                        predict_kw,
+                        class_ids,
+                        min_area_ratio=min_area_ratio,
+                        max_area_ratio=max_area_ratio,
+                    )
 
                 ok, frame = cap.read()
                 if not ok:
@@ -259,34 +401,16 @@ class TrackingPipeline:
 
                 h, w = frame.shape[:2]
                 now_loop = time.monotonic()
-                run_infer = (
+                should_submit = (
                     infer_min_interval_s <= 0.0
-                    or last_infer_mono is None
-                    or (now_loop - last_infer_mono) >= infer_min_interval_s
+                    or last_submit_mono is None
+                    or (now_loop - last_submit_mono) >= infer_min_interval_s
                 )
-                if (
-                    mjpeg_preview_max_width > 0
-                    and run_infer
-                    and infer_min_interval_s > 0.0
-                ):
-                    _store_downscaled_preview_jpeg(
-                        self._store_jpeg,
-                        frame,
-                        max_width=mjpeg_preview_max_width,
-                        jpeg_quality=jpeg_quality,
-                    )
-                if run_infer:
-                    results = model.predict(source=frame, **predict_kw)[0]
-                    last_infer_mono = now_loop
-                    boxes = results.boxes
-                    target_xyxy = None
-                    if boxes is not None and len(boxes):
-                        target_xyxy = pick_best_detection(
-                            boxes, class_ids, w, h, min_area_ratio, max_area_ratio
-                        )
-                    cached_target_xyxy = target_xyxy
-                else:
-                    target_xyxy = cached_target_xyxy
+                if should_submit:
+                    yolo_worker.submit(frame, w, h)
+                    last_submit_mono = now_loop
+
+                target_xyxy = yolo_worker.get_target()
 
                 if target_xyxy is not None:
                     nx = norm_x_from_bbox(target_xyxy, w)
@@ -344,19 +468,21 @@ class TrackingPipeline:
                     if self._on_detection_saved is not None:
                         self._on_detection_saved()
 
-                ok_enc, buf = cv2.imencode(
-                    ".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), jpeg_quality]
+                _store_jpeg_for_stream(
+                    self._store_jpeg,
+                    frame,
+                    max_width=mjpeg_preview_max_width,
+                    jpeg_quality=jpeg_quality,
                 )
-                if ok_enc:
-                    self._store_jpeg(buf.tobytes())
 
-                # Throttle loop slightly when not inferring every frame
-                if infer_min_interval_s > 0.0:
-                    time.sleep(0.001)
+                # Yield briefly so the YOLO worker thread gets CPU on single-core loads.
+                time.sleep(0.001)
 
         except Exception as e:
             self._set_status(last_error=str(e))
         finally:
+            if yolo_worker is not None:
+                yolo_worker.join(timeout=5.0)
             if cap is not None:
                 cap.release()
             if mcu is not None:

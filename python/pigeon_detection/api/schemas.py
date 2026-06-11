@@ -20,14 +20,14 @@ class CameraConfig(BaseModel):
 
     index: int = 0
     device: str | None = None
-    width: int = 1280
-    height: int = 720
+    width: int = 640
+    height: int = 480
 
 
 class YoloConfig(BaseModel):
     model: str = "yolov8n.pt"
     confidence: float = Field(default=0.25, ge=0.0, le=1.0)
-    imgsz: int = 960
+    imgsz: int = 320
     iou: float = Field(default=0.5, ge=0.0, le=1.0)
     max_det: int = 100
     augment: bool = False
@@ -52,7 +52,7 @@ class DetectionConfig(BaseModel):
 
 
 class TrackingConfig(BaseModel):
-    max_infer_hz: float = Field(default=3.0, ge=0.0)
+    max_infer_hz: float = Field(default=5.0, ge=0.0)
     min_area_ratio: float = Field(default=0.0002, ge=0.0)
     max_area_ratio: float = Field(default=0.0, ge=0.0)
 
@@ -62,7 +62,7 @@ class ServerConfig(BaseModel):
     port: int = 8000
     jpeg_quality: int = Field(default=80, ge=1, le=100)
     # Downscaled JPEG pushed before each throttled YOLO run so MJPEG updates on slow CPUs (0 = off).
-    mjpeg_preview_max_width: int = Field(default=0, ge=0, le=3840)
+    mjpeg_preview_max_width: int = Field(default=640, ge=0, le=3840)
 
 
 class AppConfig(BaseModel):

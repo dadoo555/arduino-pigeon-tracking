@@ -5,14 +5,14 @@ serial:
   baud_rate: 115200
 camera:
   # Optional V4L2 path when index 0 is not a capture device (common on USB webcams: try /dev/video1).
-  device: "/dev/media0"
+  device: "/dev/video2"
   index: 0
-  width: 1280
-  height: 720
+  width: 640
+  height: 480
 yolo:
   model: yolov8n.pt
   confidence: 0.25
-  imgsz: 960
+  imgsz: 320
   iou: 0.5
   max_det: 100
   augment: false
@@ -32,7 +32,7 @@ detection:
   servo_settle_ms: 100.0
   led_pulse_ms: 500
 tracking:
-  max_infer_hz: 3.0
+  max_infer_hz: 5.0
   min_area_ratio: 0.0002
   max_area_ratio: 0.0
 server:

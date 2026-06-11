@@ -75,11 +75,11 @@ export interface PipelineStatus {
 
 export const defaultAppConfig: AppConfig = {
   serial: { transport: 'bridge', port: '/dev/ttyHS1', baud_rate: 115200 },
-  camera: { index: 0, width: 1280, height: 720, device: null },
+  camera: { index: 0, width: 640, height: 480, device: null },
   yolo: {
     model: 'yolov8n.pt',
     confidence: 0.25,
-    imgsz: 960,
+    imgsz: 320,
     iou: 0.5,
     max_det: 100,
     augment: false,
@@ -101,7 +101,7 @@ export const defaultAppConfig: AppConfig = {
     led_pulse_ms: 500,
   },
   tracking: {
-    max_infer_hz: 3,
+    max_infer_hz: 5,
     min_area_ratio: 0.0002,
     max_area_ratio: 0,
   },
