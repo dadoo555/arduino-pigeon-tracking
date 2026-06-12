@@ -1,0 +1,14 @@
+# Ignore local configuration file to avoid git pull conflicts
+local_config.yaml
+
+# Python virtual environment
+.venv/
+venv/
+ENV/
+
+# Python cache and compiled files
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.pytest_cache/

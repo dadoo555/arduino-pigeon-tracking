@@ -10,13 +10,28 @@ from typing import Any
 import yaml
 
 PYTHON_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_CONFIG_PATH = PYTHON_ROOT / "config.yaml"
+DEFAULT_CONFIG_PATH = PYTHON_ROOT / "local_config.yaml"
+TEMPLATE_CONFIG_PATH = PYTHON_ROOT / "config.yaml"
 DEFAULT_DETECTIONS_DIR = PYTHON_ROOT / "data" / "detections"
 
 
 def load_config(path: str | Path | None = None) -> dict[str, Any]:
-    """Load config dict from YAML. Defaults to python/config.yaml."""
+    """Load config dict from YAML. Defaults to python/local_config.yaml.
+    If local_config.yaml does not exist, copies from template config.yaml.
+    """
     cfg_path = Path(path) if path else DEFAULT_CONFIG_PATH
+    
+    if not path and not cfg_path.exists():
+        if TEMPLATE_CONFIG_PATH.exists():
+            try:
+                with TEMPLATE_CONFIG_PATH.open(encoding="utf-8") as f:
+                    data = yaml.safe_load(f)
+                save_config(data, cfg_path)
+            except Exception:
+                cfg_path = TEMPLATE_CONFIG_PATH
+        else:
+            cfg_path = TEMPLATE_CONFIG_PATH
+
     with cfg_path.open(encoding="utf-8") as f:
         return yaml.safe_load(f)
 
