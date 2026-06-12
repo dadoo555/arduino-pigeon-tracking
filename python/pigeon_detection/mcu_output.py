@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import queue
 import threading
 import time
 from typing import Any, Protocol, runtime_checkable
@@ -53,6 +54,66 @@ class BridgeMcuOutput:
         pass
 
 
+class AsyncMcuOutput:
+    """Asynchronous MCU sender to offload serial delays (15ms-50ms RTT) from the camera loop."""
+
+    def __init__(self, real_mcu: McuOutput) -> None:
+        self._real_mcu = real_mcu
+        self._queue: queue.Queue[tuple[str, Any]] = queue.Queue()
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._loop, name="mcu-async-worker", daemon=True)
+        self._thread.start()
+
+    def send_servo(self, pan: int, tilt: int) -> None:
+        self._queue.put(("servo", (pan, tilt)))
+
+    def send_detection_pulse(self, ms: int) -> None:
+        self._queue.put(("pulse", ms))
+
+    def close(self) -> None:
+        self._stop.set()
+        self._queue.put(("stop", None))
+        self._thread.join(timeout=2.0)
+        self._real_mcu.close()
+
+    def _loop(self) -> None:
+        while not self._stop.is_set():
+            try:
+                cmd_type, data = self._queue.get(timeout=0.1)
+            except queue.Empty:
+                continue
+
+            if cmd_type == "stop":
+                break
+
+            if cmd_type == "servo":
+                # Coalesce servo commands currently in queue to avoid lag.
+                latest_servo = data
+                temp_list: list[tuple[str, Any]] = []
+                while not self._queue.empty():
+                    try:
+                        next_type, next_data = self._queue.get_nowait()
+                        if next_type == "servo":
+                            latest_servo = next_data
+                        else:
+                            temp_list.append((next_type, next_data))
+                    except queue.Empty:
+                        break
+                for item in temp_list:
+                    self._queue.put(item)
+
+                try:
+                    self._real_mcu.send_servo(latest_servo[0], latest_servo[1])
+                except Exception:
+                    pass
+
+            elif cmd_type == "pulse":
+                try:
+                    self._real_mcu.send_detection_pulse(data)
+                except Exception:
+                    pass
+
+
 def open_mcu_output(ser_cfg: dict[str, Any], *, use_serial: bool) -> McuOutput | None:
     """Open MCU output from `config['serial']` or return None if serial disabled."""
     if not use_serial:
@@ -64,7 +125,7 @@ def open_mcu_output(ser_cfg: dict[str, Any], *, use_serial: bool) -> McuOutput |
 
         ser = serial.Serial(ser_cfg["port"], int(ser_cfg["baud_rate"]), timeout=0.2)
         time.sleep(2.0)
-        return PySerialMcuOutput(ser)
+        return AsyncMcuOutput(PySerialMcuOutput(ser))
 
     if transport != "bridge":
         raise RuntimeError(f"Unknown serial.transport: {transport!r} (use 'bridge' or 'pyserial')")
@@ -92,4 +153,4 @@ def open_mcu_output(ser_cfg: dict[str, Any], *, use_serial: bool) -> McuOutput |
     if ping != 1:
         raise RuntimeError(f"Unexpected pigeon_ping reply: {ping!r} (expected 1)")
 
-    return BridgeMcuOutput(bridge_package)
+    return AsyncMcuOutput(BridgeMcuOutput(bridge_package))

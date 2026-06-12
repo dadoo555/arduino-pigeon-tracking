@@ -4,7 +4,7 @@ serial:
   port: /dev/ttyHS1
   baud_rate: 115200
 camera:
-  # Optional V4L2 path when index 0 is not a capture device (common on USB webcams: try /dev/video1).
+  # Set after `v4l2-ctl --list-devices` on UNO Q (e.g. "/dev/video1"). null = use index + auto-probe.
   device: "/dev/video2"
   index: 0
   width: 640

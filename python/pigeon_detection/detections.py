@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import queue
+import threading
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -22,6 +24,47 @@ class DetectionRecord:
     tilt: int | None = None
 
 
+_write_queue: queue.Queue[tuple[np.ndarray, int | None, int | None, int, datetime] | None] = queue.Queue()
+_writer_thread: threading.Thread | None = None
+_writer_lock = threading.Lock()
+
+
+def _disk_writer_loop() -> None:
+    while True:
+        try:
+            item = _write_queue.get()
+            if item is None:
+                _write_queue.task_done()
+                break
+            frame, pan, tilt, jpeg_quality, now = item
+            stamp = now.strftime("%Y%m%d_%H%M%S_%f")[:-3]
+            filename = f"{stamp}.jpg"
+            out_dir = detections_dir()
+            path = out_dir / filename
+            
+            # Slow disk write operation done asynchronously here
+            cv2.imwrite(str(path), frame, [int(cv2.IMWRITE_JPEG_QUALITY), jpeg_quality])
+
+            meta_path = out_dir / f"{stamp}.json"
+            meta_path.write_text(
+                json.dumps(
+                    {
+                        "filename": filename,
+                        "timestamp": now.isoformat(),
+                        "pan": pan,
+                        "tilt": tilt,
+                    }
+                ),
+                encoding="utf-8",
+            )
+            _write_queue.task_done()
+        except Exception:
+            try:
+                _write_queue.task_done()
+            except Exception:
+                pass
+
+
 def save_detection_frame(
     frame: np.ndarray,
     *,
@@ -29,26 +72,18 @@ def save_detection_frame(
     tilt: int | None = None,
     jpeg_quality: int = 80,
 ) -> DetectionRecord:
-    """Write annotated frame as JPEG; return metadata for API listing."""
+    """Queue writing annotated frame as JPEG and JSON sidecar to disk asynchronously."""
+    global _writer_thread
     now = datetime.now(timezone.utc)
     stamp = now.strftime("%Y%m%d_%H%M%S_%f")[:-3]
     filename = f"{stamp}.jpg"
-    out_dir = detections_dir()
-    path = out_dir / filename
-    cv2.imwrite(str(path), frame, [int(cv2.IMWRITE_JPEG_QUALITY), jpeg_quality])
-
-    meta_path = out_dir / f"{stamp}.json"
-    meta_path.write_text(
-        json.dumps(
-            {
-                "filename": filename,
-                "timestamp": now.isoformat(),
-                "pan": pan,
-                "tilt": tilt,
-            }
-        ),
-        encoding="utf-8",
-    )
+    
+    with _writer_lock:
+        if _writer_thread is None:
+            _writer_thread = threading.Thread(target=_disk_writer_loop, name="disk-writer-thread", daemon=True)
+            _writer_thread.start()
+            
+    _write_queue.put((frame, pan, tilt, jpeg_quality, now))
 
     return DetectionRecord(
         filename=filename,

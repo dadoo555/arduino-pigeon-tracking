@@ -28,31 +28,117 @@ from .tracking_core import (
 from .yolo_args import build_predict_kwargs
 
 
+def _capture_opens(cap: cv2.VideoCapture) -> bool:
+    if not cap.isOpened():
+        return False
+    # Some V4L2 nodes open but are metadata-only; a quick read filters those out.
+    ok, _frame = cap.read()
+    if ok:
+        return True
+    cap.release()
+    return False
+
+
+def _try_v4l2_index(index: int) -> cv2.VideoCapture | None:
+    cap = cv2.VideoCapture(index, cv2.CAP_V4L2)
+    if _capture_opens(cap):
+        return cap
+    if cap.isOpened():
+        cap.release()
+    return None
+
+
+def _try_v4l2_path(path: str) -> cv2.VideoCapture | None:
+    cap = cv2.VideoCapture(path, cv2.CAP_V4L2)
+    if _capture_opens(cap):
+        return cap
+    if cap.isOpened():
+        cap.release()
+    return None
+
+
+def _probe_linux_capture_devices(skip_indices: set[int]) -> cv2.VideoCapture | None:
+    """Last resort: find any /dev/videoN that delivers frames."""
+    for index in range(10):
+        if index in skip_indices:
+            continue
+        cap = _try_v4l2_index(index)
+        if cap is not None:
+            return cap
+    return None
+
+
 def open_video_capture(cam_cfg: dict[str, Any]) -> cv2.VideoCapture:
     """Open the camera from config.
 
     Many USB cameras expose several V4L2 nodes; ``/dev/video0`` is often metadata or
     a non-capture interface. Prefer ``camera.device`` (e.g. ``/dev/video1``) when index 0 fails.
 
-    On Linux, ``/dev/videoN`` is opened as V4L2 **by numeric index** (``N``), not as a path
-    string: several OpenCV builds warn ``can't be used to capture by name`` and fail when
-    using ``VideoCapture("/dev/video1", CAP_V4L2)``.
+    On Linux, try opening ``/dev/videoN`` by numeric index first, then by path, then
+    ``camera.index``, then auto-probe other nodes.
     """
     raw = cam_cfg.get("device")
     path = raw.strip() if isinstance(raw, str) else ""
+    index = int(cam_cfg.get("index", 0))
+    tried: list[str] = []
+    skip_indices: set[int] = set()
+
+    if path.startswith("/dev/video") and sys.platform != "linux":
+        # UNO Q paths in config.yaml are ignored on Windows/macOS dev machines.
+        path = ""
+
     if path:
-        # Linux V4L2: use device index so the backend captures by index (avoids OpenCV
-        # "can't be used to capture by name" with CAP_V4L2 + path string).
         if path.startswith("/dev/video") and sys.platform == "linux":
             suffix = path.removeprefix("/dev/video")
             if suffix.isdigit():
-                return cv2.VideoCapture(int(suffix), cv2.CAP_V4L2)
-            return cv2.VideoCapture(path, cv2.CAP_V4L2)
-        return cv2.VideoCapture(path)
-    index = int(cam_cfg.get("index", 0))
+                n = int(suffix)
+                skip_indices.add(n)
+                tried.append(f"V4L2 index {n} ({path})")
+                cap = _try_v4l2_index(n)
+                if cap is not None:
+                    return cap
+                tried.append(f"V4L2 path {path}")
+                cap = _try_v4l2_path(path)
+                if cap is not None:
+                    return cap
+            else:
+                tried.append(f"V4L2 path {path}")
+                cap = _try_v4l2_path(path)
+                if cap is not None:
+                    return cap
+        else:
+            tried.append(f"device {path!r}")
+            cap = cv2.VideoCapture(path)
+            if _capture_opens(cap):
+                return cap
+            if cap.isOpened():
+                cap.release()
+
     if sys.platform == "linux":
-        return cv2.VideoCapture(index, cv2.CAP_V4L2)
-    return cv2.VideoCapture(index)
+        skip_indices.add(index)
+        tried.append(f"V4L2 index {index} (camera.index)")
+        cap = _try_v4l2_index(index)
+        if cap is not None:
+            return cap
+        tried.append("auto-probe /dev/video0..9")
+        cap = _probe_linux_capture_devices(skip_indices)
+        if cap is not None:
+            return cap
+    else:
+        tried.append(f"OpenCV index {index}")
+        cap = cv2.VideoCapture(index)
+        if _capture_opens(cap):
+            return cap
+        if cap.isOpened():
+            cap.release()
+
+    hint = (
+        "Could not open camera. Tried: "
+        + "; ".join(tried)
+        + ". On UNO Q run: v4l2-ctl --list-devices and set camera.device to the "
+        "capture node for your webcam (not Qualcomm Venus). See README.uno-q.md."
+    )
+    raise RuntimeError(hint)
 
 
 def _store_downscaled_preview_jpeg(
@@ -232,6 +318,19 @@ class TrackingPipeline:
         self._lock = threading.Lock()
         self._latest_jpeg: bytes | None = None
         self._status = PipelineStatus()
+        self._active_stream_clients = 0
+
+    def increment_stream_clients(self) -> None:
+        with self._lock:
+            self._active_stream_clients += 1
+
+    def decrement_stream_clients(self) -> None:
+        with self._lock:
+            self._active_stream_clients = max(0, self._active_stream_clients - 1)
+
+    def has_active_stream_clients(self) -> bool:
+        with self._lock:
+            return self._active_stream_clients > 0
 
     @property
     def status(self) -> PipelineStatus:
@@ -300,8 +399,6 @@ class TrackingPipeline:
             cap = open_video_capture(cam_cfg)
             cap.set(cv2.CAP_PROP_FRAME_WIDTH, cam_cfg["width"])
             cap.set(cv2.CAP_PROP_FRAME_HEIGHT, cam_cfg["height"])
-            if not cap.isOpened():
-                raise RuntimeError("Could not open camera.")
 
             aw = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
             ah = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
@@ -468,12 +565,13 @@ class TrackingPipeline:
                     if self._on_detection_saved is not None:
                         self._on_detection_saved()
 
-                _store_jpeg_for_stream(
-                    self._store_jpeg,
-                    frame,
-                    max_width=mjpeg_preview_max_width,
-                    jpeg_quality=jpeg_quality,
-                )
+                if self.has_active_stream_clients():
+                    _store_jpeg_for_stream(
+                        self._store_jpeg,
+                        frame,
+                        max_width=mjpeg_preview_max_width,
+                        jpeg_quality=jpeg_quality,
+                    )
 
                 # Yield briefly so the YOLO worker thread gets CPU on single-core loads.
                 time.sleep(0.001)
