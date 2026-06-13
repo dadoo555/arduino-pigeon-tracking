@@ -42,6 +42,7 @@ export interface DetectionConfig {
 }
 
 export interface TrackingConfig {
+  backend: 'app_bricks' | 'yolo'
   max_infer_hz: number
   min_area_ratio: number
   max_area_ratio: number
@@ -101,6 +102,7 @@ export const defaultAppConfig: AppConfig = {
     led_pulse_ms: 500,
   },
   tracking: {
+    backend: 'app_bricks',
     max_infer_hz: 5,
     min_area_ratio: 0.0002,
     max_area_ratio: 0,

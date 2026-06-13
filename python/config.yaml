@@ -7,14 +7,14 @@ camera:
   # Set after `v4l2-ctl --list-devices` on UNO Q (e.g. "/dev/video1"). null = use index + auto-probe.
   device: "/dev/video2"
   index: 0
-  width: 640
-  height: 480
+  width: 1280
+  height: 720
 yolo:
   model: yolov8n.pt
   confidence: 0.25
-  imgsz: 320
+  imgsz: 960
   iou: 0.5
-  max_det: 100
+  max_det: 10
   augment: false
   target_classes:
   - bird
@@ -32,6 +32,8 @@ detection:
   servo_settle_ms: 100.0
   led_pulse_ms: 500
 tracking:
+  # app_bricks = Arduino App Lab VideoObjectDetection backend. yolo = local Ultralytics fallback.
+  backend: app_bricks
   max_infer_hz: 5.0
   min_area_ratio: 0.0002
   max_area_ratio: 0.0

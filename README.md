@@ -1,6 +1,6 @@
 # Taubeerkennung (Detecção de Pombas) — Arduino UNO Q
 
-Este projeto é um sistema enxuto e de alta performance de detecção de pombas (YOLOv8) feito sob medida para rodar no **Arduino UNO Q**. Ele coordena uma câmera de alta velocidade para detecção, rastreia o alvo controlando dois servos em tempo real (pan/tilt) e aciona uma saída digital (LED / Solenoide) usando a nova **Arduino Router Bridge** (RPC MessagePack) em segundo plano.
+Este projeto é um sistema enxuto e de alta performance de detecção de pombas feito sob medida para rodar no **Arduino UNO Q**. Ele coordena uma câmera de alta velocidade para detecção, rastreia o alvo controlando dois servos em tempo real (pan/tilt) e aciona uma saída digital (LED / Solenoide) usando a nova **Arduino Router Bridge** (RPC MessagePack) em segundo plano.
 
 ---
 
@@ -8,10 +8,11 @@ Este projeto é um sistema enxuto e de alta performance de detecção de pombas 
 
 Para extrair o máximo de desempenho e fluidez do hardware embarcado, o pipeline foi totalmente otimizado eliminando travamentos clássicos de I/O e computação:
 
-1. **Comunicação Assíncrona com o MCU**: Chamadas aos servos e LED (`mcu.send_servo`) rodam em segundo plano em uma thread dedicada. O pipeline nunca congela esperando confirmação serial da placa.
-2. **Gravação Assíncrona no SD**: Gravações de imagens JPEG e metadados JSON das detecções ocorrem em uma thread de escrita separada, livrando o processamento em tempo real de gargalos de disco lento (cartão MicroSD).
-3. **MJPEG Inteligente Sob Demanda**: A compressão de quadros de vídeo (MJPEG) só é acionada se houver de fato um cliente web assistindo à transmissão no navegador, economizando até 40% de CPU pura do processador Cortex-A53.
-4. **Resolução Leve e Ajustada**: Câmera configurada por padrão em `640x480` com inferência YOLO em `320px` para máxima velocidade.
+1. **Backend Arduino App Bricks por padrão**: `tracking.backend: app_bricks` usa o mesmo caminho do Arduino Lab (`VideoObjectDetection`) para detecção, aproveitando o runner otimizado que já entrega vídeo e inferência com baixa latência no UNO Q.
+2. **Comunicação Assíncrona com o MCU**: Chamadas aos servos e LED (`mcu.send_servo`) rodam em segundo plano em uma thread dedicada. O pipeline nunca congela esperando confirmação serial da placa.
+3. **Gravação Assíncrona no SD**: Gravações de imagens JPEG e metadados JSON das detecções ocorrem em uma thread de escrita separada, livrando o processamento em tempo real de gargalos de disco lento (cartão MicroSD).
+4. **MJPEG Sob Demanda**: O `/api/stream/mjpeg` só é consumido quando há cliente web assistindo à transmissão. No backend App Bricks, os frames vêm do `camera_preview` do runner.
+5. **Fallback YOLO local**: `tracking.backend: yolo` mantém o pipeline Ultralytics/PyTorch para desenvolvimento ou comparação, mas não é o caminho mais leve no UNO Q.
 
 ---
 
@@ -53,9 +54,9 @@ pip install "torch==2.1.2" "torchvision==0.16.2" --index-url https://download.py
 
 ---
 
-## 🧠 Super Otimização: Exportando YOLO para NCNN (Recomendado)
+## 🧠 Fallback YOLO: Exportando para NCNN
 
-Modelos `.pt` puros do PyTorch são interpretados e pesados. Para acelerar em até 3x a taxa de quadros e reduzir o consumo de CPU pela metade, exporte o modelo para o formato **NCNN** otimizado para o conjunto de instruções ARM NEON do Cortex-A53:
+Esta seção só se aplica quando `python/config.yaml` estiver com `tracking.backend: yolo`. Modelos `.pt` puros do PyTorch são interpretados e pesados. Para acelerar em até 3x a taxa de quadros e reduzir o consumo de CPU pela metade, exporte o modelo para o formato **NCNN** otimizado para o conjunto de instruções ARM NEON do Cortex-A53:
 
 1. Na placa, execute:
    ```bash
@@ -95,6 +96,12 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 python -m pigeon_detection serve --host 0.0.0.0
+```
+
+Para usar o backend padrão `app_bricks`, instale também o wheel do Arduino App Bricks no ambiente virtual da placa. Use a versão `0.9.0` ou mais nova, porque o projeto usa `VideoObjectDetection(camera_preview=True)`:
+
+```bash
+pip install "https://github.com/arduino/app-bricks-py/releases/download/release%2F0.9.0/arduino_app_bricks-0.9.0-py3-none-any.whl"
 ```
 
 ### 3. Frontend (Painel React Web)

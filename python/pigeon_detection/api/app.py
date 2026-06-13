@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from ..pipeline import TrackingPipeline
+from ..pipeline_manager import TrackingPipelineManager
 from ..settings import DEFAULT_DETECTIONS_DIR, detections_dir
 from .routes_config import router as config_router
 from .routes_detections import router as detections_router
@@ -22,7 +22,7 @@ def create_app(
     auto_start_pipeline: bool = True,
 ) -> FastAPI:
     detections_dir()
-    pipeline = TrackingPipeline(config_path=config_path, use_serial=use_serial)
+    pipeline = TrackingPipelineManager(config_path=config_path, use_serial=use_serial)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):

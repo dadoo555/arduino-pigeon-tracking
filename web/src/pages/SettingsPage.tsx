@@ -65,6 +65,7 @@ export function SettingsPage() {
       setConfig({
         ...cfg,
         server: { ...defaultAppConfig.server, ...cfg.server },
+        tracking: { ...defaultAppConfig.tracking, ...cfg.tracking },
       })
       setTargetClassesText(formatTargetClasses(cfg.yolo.target_classes))
       setStatus(st)
@@ -401,9 +402,22 @@ export function SettingsPage() {
           <Accordion.Control>Tracking / Inferenz</Accordion.Control>
           <Accordion.Panel>
             <Stack gap="md">
+              <NativeSelect
+                label="Backend"
+                description="App Bricks nutzt den Arduino-Lab-VideoObjectDetection-Pfad; YOLO ist der lokale Ultralytics-Fallback."
+                value={cfg.tracking.backend}
+                data={[
+                  { value: 'app_bricks', label: 'Arduino App Bricks' },
+                  { value: 'yolo', label: 'Ultralytics YOLO' },
+                ]}
+                onChange={(e) => {
+                  const backend = e.currentTarget.value as AppConfig['tracking']['backend']
+                  setConfig((c) => (c ? patchSection(c, 'tracking', { backend }) : c))
+                }}
+              />
               <NumberInput
                 label="Max. YOLO-Inferenzen pro Sekunde"
-                description="0 = kein Limit."
+                description="Nur für den YOLO-Backend relevant. 0 = kein Limit."
                 min={0}
                 step={0.5}
                 decimalScale={2}
