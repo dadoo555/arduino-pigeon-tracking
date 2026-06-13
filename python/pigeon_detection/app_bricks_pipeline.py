@@ -281,9 +281,15 @@ class AppBricksTrackingPipeline:
         raw_device = cam_cfg.get("device")
         source: str | int | None = None
         if isinstance(raw_device, str) and raw_device.strip():
-            source = raw_device.strip()
+            device = raw_device.strip()
+            if device.startswith("/dev/video"):
+                # App Bricks prefers the physical USB camera ordinal. Direct /dev/videoN
+                # nodes can fail when udev does not provide a stable by-id/by-path link.
+                source = f"usb:{int(cam_cfg.get('index', 0))}"
+            else:
+                source = device
         elif cam_cfg.get("index") is not None:
-            source = int(cam_cfg.get("index", 0))
+            source = f"usb:{int(cam_cfg.get('index', 0))}"
 
         resolution = (frame_w, frame_h)
         if source is None:

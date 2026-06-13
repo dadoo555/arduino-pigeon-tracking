@@ -4,7 +4,7 @@ serial:
   port: /dev/ttyHS1
   baud_rate: 115200
 camera:
-  # Set after `v4l2-ctl --list-devices` on UNO Q (e.g. "/dev/video1"). null = use index + auto-probe.
+  # YOLO/OpenCV can use /dev/videoN. App Bricks maps /dev/videoN to usb:<index> for stable camera selection.
   device: "/dev/video2"
   index: 0
   width: 1280
