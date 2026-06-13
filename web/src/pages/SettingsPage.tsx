@@ -415,6 +415,17 @@ export function SettingsPage() {
                   setConfig((c) => (c ? patchSection(c, 'tracking', { backend }) : c))
                 }}
               />
+              <TextInput
+                label="App-Bricks-Runner-Host"
+                description="Leer lassen für Arduino App Lab DNS. Für manuell freigegebenen Runner z. B. 127.0.0.1."
+                value={cfg.tracking.app_bricks_host ?? ''}
+                onChange={(e) => {
+                  const value = e.currentTarget.value.trim()
+                  setConfig((c) =>
+                    c ? patchSection(c, 'tracking', { app_bricks_host: value || null }) : c,
+                  )
+                }}
+              />
               <NumberInput
                 label="Max. YOLO-Inferenzen pro Sekunde"
                 description="Nur für den YOLO-Backend relevant. 0 = kein Limit."

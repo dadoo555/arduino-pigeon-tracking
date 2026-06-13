@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import threading
 import time
+import socket
 from dataclasses import dataclass
 from typing import Any
 
@@ -103,6 +104,7 @@ class _RuntimeConfig:
     servo_settle_s: float
     led_pulse_ms: int
     jpeg_quality: int
+    app_bricks_host: str | None
 
 
 class AppBricksTrackingPipeline:
@@ -186,7 +188,11 @@ class AppBricksTrackingPipeline:
             runtime = self._load_runtime_config()
             cfg = load_config(self._config_path)
             camera = self._create_camera(cfg.get("camera", {}), runtime.frame_w, runtime.frame_h)
-            detector, app = self._create_detector(camera, runtime.confidence)
+            detector, app = self._create_detector(
+                camera,
+                runtime.confidence,
+                runtime.app_bricks_host,
+            )
 
             def handle_detections(detections: dict[str, Any], frame: bytes | None = None) -> None:
                 self._on_detect_all(detections, frame=frame)
@@ -277,6 +283,11 @@ class AppBricksTrackingPipeline:
             servo_settle_s=max(0.0, float(det_cfg.get("servo_settle_ms", 0.0)) / 1000.0),
             led_pulse_ms=max(1, min(60000, int(det_cfg.get("led_pulse_ms", 500)))),
             jpeg_quality=int(server_cfg.get("jpeg_quality", 80)),
+            app_bricks_host=(
+                str(track_cfg.get("app_bricks_host")).strip()
+                if track_cfg.get("app_bricks_host") not in (None, "")
+                else None
+            ),
         )
 
     def _create_camera(self, cam_cfg: dict[str, Any], frame_w: int, frame_h: int) -> Any:
@@ -300,7 +311,12 @@ class AppBricksTrackingPipeline:
             return Camera(resolution=resolution)
         return Camera(source, resolution=resolution)
 
-    def _create_detector(self, camera: Any, confidence: float) -> tuple[Any, Any]:
+    def _create_detector(
+        self,
+        camera: Any,
+        confidence: float,
+        app_bricks_host: str | None,
+    ) -> tuple[Any, Any]:
         from arduino.app_bricks.video_objectdetection import VideoObjectDetection  # type: ignore[import-untyped]
         from arduino.app_utils import App  # type: ignore[import-untyped]
 
@@ -310,6 +326,17 @@ class AppBricksTrackingPipeline:
             debounce_sec=0.0,
             camera_preview=True,
         )
+        if app_bricks_host:
+            detector._host = app_bricks_host
+            detector._uri = f"ws://{app_bricks_host}:4912"
+        try:
+            socket.getaddrinfo(detector._host, 4912)
+        except socket.gaierror as e:
+            raise RuntimeError(
+                f"App Bricks runner host {detector._host!r} could not be resolved. "
+                "Run through Arduino App Lab/provisioning, or set tracking.app_bricks_host "
+                "to a reachable runner host with ports 4912 and 5050 available."
+            ) from e
         return detector, App
 
     def _preview_loop(self) -> None:

@@ -43,6 +43,7 @@ export interface DetectionConfig {
 
 export interface TrackingConfig {
   backend: 'app_bricks' | 'yolo'
+  app_bricks_host?: string | null
   max_infer_hz: number
   min_area_ratio: number
   max_area_ratio: number
@@ -103,6 +104,7 @@ export const defaultAppConfig: AppConfig = {
   },
   tracking: {
     backend: 'app_bricks',
+    app_bricks_host: null,
     max_infer_hz: 5,
     min_area_ratio: 0.0002,
     max_area_ratio: 0,

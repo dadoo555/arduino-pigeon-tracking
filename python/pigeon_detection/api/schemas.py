@@ -53,6 +53,7 @@ class DetectionConfig(BaseModel):
 
 class TrackingConfig(BaseModel):
     backend: Literal["app_bricks", "yolo"] = "app_bricks"
+    app_bricks_host: str | None = None
     max_infer_hz: float = Field(default=5.0, ge=0.0)
     min_area_ratio: float = Field(default=0.0002, ge=0.0)
     max_area_ratio: float = Field(default=0.0, ge=0.0)

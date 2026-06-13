@@ -105,6 +105,8 @@ pip install --upgrade --pre arduino-app-bricks
 pip install -r requirements.txt
 ```
 
+O backend `app_bricks` também precisa que o runner de IA do Arduino App Bricks esteja provisionado e acessível. Quando executado pelo Arduino App Lab, o nome Docker `ei-video-obj-detection-runner` é resolvido automaticamente. Se você rodar este FastAPI diretamente no venv, precisa iniciar o runner separadamente e garantir acesso às portas `4912` e `5050`; nesse caso, configure `tracking.app_bricks_host` para o host do runner, por exemplo `127.0.0.1`.
+
 ### 3. Frontend (Painel React Web)
 No seu computador ou na placa:
 ```bash
