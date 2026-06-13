@@ -187,7 +187,11 @@ class AppBricksTrackingPipeline:
             cfg = load_config(self._config_path)
             camera = self._create_camera(cfg.get("camera", {}), runtime.frame_w, runtime.frame_h)
             detector, app = self._create_detector(camera, runtime.confidence)
-            detector.on_detect_all(self._on_detect_all)
+
+            def handle_detections(detections: dict[str, Any], frame: bytes | None = None) -> None:
+                self._on_detect_all(detections, frame=frame)
+
+            detector.on_detect_all(handle_detections)
 
             if self._use_serial:
                 self._mcu = open_mcu_output(cfg["serial"], use_serial=True)
