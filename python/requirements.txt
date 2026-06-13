@@ -8,5 +8,7 @@ uvicorn[standard]>=0.32.0,<1
 pydantic>=2.0,<3
 # Bridge/App Bricks dependency; install arduino_app_bricks >= 0.9.0 on UNO Q (see README.md).
 msgpack>=1.0.0,<2
+# Required by newer Arduino App Bricks releases on UNO Q.
+cryptography
 # Transitive import for `arduino.app_utils` (folderwatch); avoids ModuleNotFoundError after installing the wheel.
 watchdog>=3.0.0,<7

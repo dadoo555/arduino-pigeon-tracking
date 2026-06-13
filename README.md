@@ -98,10 +98,11 @@ pip install -r requirements.txt
 python -m pigeon_detection serve --host 0.0.0.0
 ```
 
-Para usar o backend padrão `app_bricks`, instale também o wheel do Arduino App Bricks no ambiente virtual da placa. Use a versão `0.9.0` ou mais nova, porque o projeto usa `VideoObjectDetection(camera_preview=True)`:
+Para usar o backend padrão `app_bricks`, instale também o Arduino App Bricks no ambiente virtual da placa. Use a versão `0.9.0` ou mais nova, porque o projeto usa `VideoObjectDetection(camera_preview=True)`. Se você já estava usando uma versão release candidate mais nova, mantenha-a com `--pre`:
 
 ```bash
-pip install "https://github.com/arduino/app-bricks-py/releases/download/release%2F0.9.0/arduino_app_bricks-0.9.0-py3-none-any.whl"
+pip install --upgrade --pre arduino-app-bricks
+pip install -r requirements.txt
 ```
 
 ### 3. Frontend (Painel React Web)
