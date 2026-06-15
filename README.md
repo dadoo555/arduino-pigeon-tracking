@@ -14,6 +14,8 @@ Para extrair o máximo de desempenho e fluidez do hardware embarcado, o pipeline
 4. **MJPEG Sob Demanda**: O `/api/stream/mjpeg` só é consumido quando há cliente web assistindo à transmissão. No backend App Bricks, os frames vêm do `camera_preview` do runner.
 5. **Fallback YOLO local**: `tracking.backend: yolo` mantém o pipeline Ultralytics/PyTorch para desenvolvimento ou comparação, mas não é o caminho mais leve no UNO Q.
 
+Para o caminho mais estável com o runner do Arduino App Lab, veja `docs/APP_LAB_SERVO_CONTROL.md`. O app versionado fica em `app_lab/pigeon_servo_app/`, com deploy por linha de comando em `scripts/deploy_app_lab.ps1` e `scripts/deploy_app_lab.sh`.
+
 ---
 
 ## 🛠️ Configurando a Câmera USB no Arduino UNO Q
