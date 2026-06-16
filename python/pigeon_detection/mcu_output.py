@@ -34,7 +34,7 @@ class PySerialMcuOutput:
 
 
 class BridgeMcuOutput:
-    """Arduino UNO Q: MessagePack RPC via arduino-router (same path as App Lab Linux Blink)."""
+    """Arduino UNO Q: MessagePack RPC via arduino-router."""
 
     _bridge_lock = threading.Lock()
 
@@ -48,7 +48,7 @@ class BridgeMcuOutput:
 
     def send_detection_pulse(self, ms: int) -> None:
         with self._bridge_lock:
-            self._Bridge.call("detection_led_pulse", int(ms), timeout=5)
+            self._Bridge.call("detection_solenoid_pulse", int(ms), timeout=5)
 
     def close(self) -> None:
         pass
@@ -135,7 +135,7 @@ def open_mcu_output(ser_cfg: dict[str, Any], *, use_serial: bool) -> McuOutput |
     except ImportError as e:
         raise RuntimeError(
             "serial.transport is 'bridge' but the 'arduino' package is not installed. "
-            "Run: pip install --upgrade --pre arduino-app-bricks (inside the venv). "
+            "Install the Arduino Bridge Python client inside the venv. "
             "Then run: pip install -r requirements.txt. See README.md."
         ) from e
 

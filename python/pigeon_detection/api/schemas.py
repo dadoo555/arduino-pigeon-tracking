@@ -48,12 +48,10 @@ class ServoConfig(BaseModel):
 class DetectionConfig(BaseModel):
     cooldown_seconds: float = Field(default=2.0, ge=0.0)
     servo_settle_ms: float = Field(default=100.0, ge=0.0)
-    led_pulse_ms: int = Field(default=500, ge=1, le=60000)
+    solenoid_pulse_ms: int = Field(default=500, ge=1, le=60000)
 
 
 class TrackingConfig(BaseModel):
-    backend: Literal["app_bricks", "yolo"] = "app_bricks"
-    app_bricks_host: str | None = None
     max_infer_hz: float = Field(default=5.0, ge=0.0)
     min_area_ratio: float = Field(default=0.0002, ge=0.0)
     max_area_ratio: float = Field(default=0.0, ge=0.0)

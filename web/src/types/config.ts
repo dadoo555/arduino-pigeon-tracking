@@ -38,12 +38,10 @@ export interface ServoConfig {
 export interface DetectionConfig {
   cooldown_seconds: number
   servo_settle_ms: number
-  led_pulse_ms: number
+  solenoid_pulse_ms: number
 }
 
 export interface TrackingConfig {
-  backend: 'app_bricks' | 'yolo'
-  app_bricks_host?: string | null
   max_infer_hz: number
   min_area_ratio: number
   max_area_ratio: number
@@ -100,11 +98,9 @@ export const defaultAppConfig: AppConfig = {
   detection: {
     cooldown_seconds: 2,
     servo_settle_ms: 100,
-    led_pulse_ms: 500,
+    solenoid_pulse_ms: 500,
   },
   tracking: {
-    backend: 'app_bricks',
-    app_bricks_host: null,
     max_infer_hz: 5,
     min_area_ratio: 0.0002,
     max_area_ratio: 0,

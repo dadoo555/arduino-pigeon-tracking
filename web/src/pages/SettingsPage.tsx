@@ -64,6 +64,12 @@ export function SettingsPage() {
       const cfg = raw as AppConfig
       setConfig({
         ...cfg,
+        detection: {
+          ...defaultAppConfig.detection,
+          ...cfg.detection,
+          solenoid_pulse_ms:
+            cfg.detection?.solenoid_pulse_ms ?? defaultAppConfig.detection.solenoid_pulse_ms,
+        },
         server: { ...defaultAppConfig.server, ...cfg.server },
         tracking: { ...defaultAppConfig.tracking, ...cfg.tracking },
       })
@@ -223,7 +229,7 @@ export function SettingsPage() {
 
       <Accordion multiple defaultValue={['detection', 'servo', 'serial']}>
         <Accordion.Item value="detection">
-          <Accordion.Control>Erkennung und Wasserstrahl (LED / Magnetventil)</Accordion.Control>
+          <Accordion.Control>Erkennung und Wasserstrahl (Relais / Magnetventil)</Accordion.Control>
           <Accordion.Panel>
             <Stack gap="md">
               <NumberInput
@@ -260,17 +266,17 @@ export function SettingsPage() {
                 }
               />
               <NumberInput
-                label="LED-/Ventilpuls-Dauer (ms)"
-                description="Wird an den Arduino als D,ms gesendet (aktuelle Firmware nötig)."
+                label="Relais-/Ventilpuls-Dauer (ms)"
+                description="Dauer, für die das Relais den Solenoid-Kreis einschaltet."
                 min={1}
                 max={60000}
                 step={50}
-                value={cfg.detection.led_pulse_ms}
+                value={cfg.detection.solenoid_pulse_ms}
                 onChange={(v) =>
                   setConfig((c) =>
                     c
                       ? patchSection(c, 'detection', {
-                          led_pulse_ms: typeof v === 'number' ? v : 500,
+                          solenoid_pulse_ms: typeof v === 'number' ? v : 500,
                         })
                       : c,
                   )
@@ -402,33 +408,9 @@ export function SettingsPage() {
           <Accordion.Control>Tracking / Inferenz</Accordion.Control>
           <Accordion.Panel>
             <Stack gap="md">
-              <NativeSelect
-                label="Backend"
-                description="App Bricks nutzt den Arduino-Lab-VideoObjectDetection-Pfad; YOLO ist der lokale Ultralytics-Fallback."
-                value={cfg.tracking.backend}
-                data={[
-                  { value: 'app_bricks', label: 'Arduino App Bricks' },
-                  { value: 'yolo', label: 'Ultralytics YOLO' },
-                ]}
-                onChange={(e) => {
-                  const backend = e.currentTarget.value as AppConfig['tracking']['backend']
-                  setConfig((c) => (c ? patchSection(c, 'tracking', { backend }) : c))
-                }}
-              />
-              <TextInput
-                label="App-Bricks-Runner-Host"
-                description="Leer lassen für Arduino App Lab DNS. Für manuell freigegebenen Runner z. B. 127.0.0.1."
-                value={cfg.tracking.app_bricks_host ?? ''}
-                onChange={(e) => {
-                  const value = e.currentTarget.value.trim()
-                  setConfig((c) =>
-                    c ? patchSection(c, 'tracking', { app_bricks_host: value || null }) : c,
-                  )
-                }}
-              />
               <NumberInput
                 label="Max. YOLO-Inferenzen pro Sekunde"
-                description="Nur für den YOLO-Backend relevant. 0 = kein Limit."
+                description="0 = kein Limit."
                 min={0}
                 step={0.5}
                 decimalScale={2}
@@ -486,7 +468,7 @@ export function SettingsPage() {
             <Stack gap="md">
               <TextInput
                 label="Modell"
-                description="Pfad oder Dateiname der .pt-Datei (Pipeline-Neustart kann nötig sein)."
+                description="Pfad oder Name des kompilierten Export-Ordners, z. B. yolov8n_ncnn_model. .pt ist nur für Entwicklung."
                 value={cfg.yolo.model}
                 onChange={(e) => {
                   const model = e.currentTarget.value

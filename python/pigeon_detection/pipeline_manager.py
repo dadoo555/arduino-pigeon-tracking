@@ -1,13 +1,11 @@
-"""Select and manage the active tracking backend."""
+"""Manage the active local YOLO tracking pipeline."""
 
 from __future__ import annotations
 
 import threading
 from typing import Protocol
 
-from .app_bricks_pipeline import AppBricksTrackingPipeline
 from .pipeline import PipelineStatus, TrackingPipeline
-from .settings import load_config
 
 
 class PipelineLike(Protocol):
@@ -30,7 +28,7 @@ class PipelineLike(Protocol):
 
 
 class TrackingPipelineManager:
-    """Thin wrapper that can switch between App Bricks and local YOLO backends."""
+    """Thin wrapper around the local YOLO tracking pipeline."""
 
     def __init__(
         self,
@@ -42,7 +40,6 @@ class TrackingPipelineManager:
         self._use_serial = use_serial
         self._lock = threading.Lock()
         self._pipeline: PipelineLike | None = None
-        self._backend: str | None = None
         self._active_stream_clients = 0
 
     @property
@@ -79,12 +76,8 @@ class TrackingPipelineManager:
 
     def start(self) -> None:
         with self._lock:
-            backend = self._desired_backend()
-            if self._pipeline is None or self._backend != backend:
-                if self._pipeline is not None:
-                    self._pipeline.stop()
-                self._pipeline = self._make_pipeline(backend)
-                self._backend = backend
+            if self._pipeline is None:
+                self._pipeline = self._make_pipeline()
                 for _ in range(self._active_stream_clients):
                     self._pipeline.increment_stream_clients()
             pipeline = self._pipeline
@@ -98,33 +91,10 @@ class TrackingPipelineManager:
 
     def request_config_reload(self) -> None:
         with self._lock:
-            wanted = self._desired_backend()
             pipeline = self._pipeline
-            backend_changed = self._backend is not None and self._backend != wanted
         if pipeline is None:
-            return
-        if backend_changed:
-            was_running = pipeline.is_running()
-            pipeline.stop()
-            with self._lock:
-                self._pipeline = self._make_pipeline(wanted)
-                self._backend = wanted
-                for _ in range(self._active_stream_clients):
-                    self._pipeline.increment_stream_clients()
-                pipeline = self._pipeline
-            if was_running:
-                pipeline.start()
             return
         pipeline.request_config_reload()
 
-    def _desired_backend(self) -> str:
-        cfg = load_config(self._config_path)
-        backend = str(cfg.get("tracking", {}).get("backend", "app_bricks")).strip().lower()
-        if backend not in {"app_bricks", "yolo"}:
-            return "app_bricks"
-        return backend
-
-    def _make_pipeline(self, backend: str) -> PipelineLike:
-        if backend == "yolo":
-            return TrackingPipeline(config_path=self._config_path, use_serial=self._use_serial)
-        return AppBricksTrackingPipeline(config_path=self._config_path, use_serial=self._use_serial)
+    def _make_pipeline(self) -> PipelineLike:
+        return TrackingPipeline(config_path=self._config_path, use_serial=self._use_serial)

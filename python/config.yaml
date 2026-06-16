@@ -4,13 +4,14 @@ serial:
   port: /dev/ttyHS1
   baud_rate: 115200
 camera:
-  # YOLO/OpenCV can use /dev/videoN. App Bricks maps /dev/videoN to usb:<index> for stable camera selection.
+  # YOLO/OpenCV can use /dev/videoN.
   device: "/dev/video2"
   index: 0
   width: 640
   height: 480
 yolo:
-  model: yolov8n.pt
+  # Use a compiled export directory such as yolov8n_ncnn_model, or a .pt file for development.
+  model: yolov8n_ncnn_model
   confidence: 0.35
   imgsz: 320
   iou: 0.5
@@ -30,12 +31,8 @@ servo:
 detection:
   cooldown_seconds: 2.0
   servo_settle_ms: 100.0
-  led_pulse_ms: 500
+  solenoid_pulse_ms: 500
 tracking:
-  # app_bricks = Arduino App Lab VideoObjectDetection backend. yolo = local Ultralytics fallback.
-  backend: yolo
-  # null = use Arduino App Lab Docker DNS. For a manually exposed runner, use e.g. 127.0.0.1.
-  app_bricks_host: null
   max_infer_hz: 8.0
   min_area_ratio: 0.0002
   max_area_ratio: 0.0

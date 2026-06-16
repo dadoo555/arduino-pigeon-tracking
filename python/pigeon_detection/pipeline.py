@@ -444,7 +444,10 @@ class TrackingPipeline:
             ema_alpha = max(0.0, min(1.0, float(servo_cfg.get("ema_alpha", 1.0))))
             detect_cooldown_s = max(0.0, float(det_cfg.get("cooldown_seconds", 2.0)))
             servo_settle_s = max(0.0, float(det_cfg.get("servo_settle_ms", 0.0)) / 1000.0)
-            led_pulse_ms = max(1, min(60000, int(det_cfg.get("led_pulse_ms", 500))))
+            solenoid_pulse_ms = max(
+                1,
+                min(60000, int(det_cfg.get("solenoid_pulse_ms", 500))),
+            )
 
             smoothed_pan: float | None = None
             smoothed_tilt: float | None = None
@@ -482,7 +485,10 @@ class TrackingPipeline:
                     ema_alpha = max(0.0, min(1.0, float(servo_cfg.get("ema_alpha", 1.0))))
                     detect_cooldown_s = max(0.0, float(det_cfg.get("cooldown_seconds", 2.0)))
                     servo_settle_s = max(0.0, float(det_cfg.get("servo_settle_ms", 0.0)) / 1000.0)
-                    led_pulse_ms = max(1, min(60000, int(det_cfg.get("led_pulse_ms", 500))))
+                    solenoid_pulse_ms = max(
+                        1,
+                        min(60000, int(det_cfg.get("solenoid_pulse_ms", 500))),
+                    )
                     class_ids = resolve_class_ids(model.names, yolo_cfg["target_classes"])
                     yolo_worker.update_config(
                         predict_kw,
@@ -552,7 +558,7 @@ class TrackingPipeline:
                             )
                         if settle_ok:
                             if mcu is not None:
-                                mcu.send_detection_pulse(led_pulse_ms)
+                                mcu.send_detection_pulse(solenoid_pulse_ms)
                             last_detection_mono = now
                             detection_fired = True
 
