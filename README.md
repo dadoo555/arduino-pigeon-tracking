@@ -1,47 +1,47 @@
-# Taubeerkennung (Detecção de Pombas) — Arduino UNO Q
+# Pigeon Detection — Arduino UNO Q
 
-Este projeto é um sistema enxuto de detecção de pombas feito sob medida para rodar no **Arduino UNO Q**. Ele usa YOLO para detectar a ave, controla dois servos em tempo real (pan/tilt) e aciona um **relé para o solenoide** usando **Arduino Router Bridge** (RPC MessagePack) em segundo plano.
-
----
-
-## 🚀 Arquitetura para o Arduino UNO Q (ARM Cortex-A53)
-
-Para manter o loop de câmera, inferência e controle responsivo no hardware embarcado, o pipeline evita travamentos clássicos de I/O e computação:
-
-1. **YOLO local/compilado**: o backend de detecção é Ultralytics YOLO. No UNO Q, prefira um modelo exportado/compilado, como `yolov8n_ncnn_model`.
-2. **Comunicação assíncrona com o MCU**: chamadas aos servos e ao relé do solenoide rodam em segundo plano em uma thread dedicada. O pipeline não fica preso esperando confirmação da placa.
-3. **Gravação Assíncrona no SD**: Gravações de imagens JPEG e metadados JSON das detecções ocorrem em uma thread de escrita separada, livrando o processamento em tempo real de gargalos de disco lento (cartão MicroSD).
-4. **MJPEG sob demanda**: o `/api/stream/mjpeg` só é consumido quando há cliente web assistindo à transmissão.
-5. **Configuração pelo painel**: a tela **Settings** grava em `python/local_config.yaml`. O arquivo `python/config.yaml` é o template inicial.
+This project is a lean pigeon detection system built to run on the **Arduino UNO Q**. It uses YOLO to detect the bird, controls two servos in real time (pan/tilt), and triggers a **relay for the solenoid** via **Arduino Router Bridge** (RPC MessagePack) in the background.
 
 ---
 
-## 🛠️ Configurando a Câmera USB no Arduino UNO Q
+## 🚀 Architecture on Arduino UNO Q (ARM Cortex-A53)
 
-Em algumas placas ou sistemas, as câmeras USB podem criar vários nós V4L2. A webcam por padrão foi mapeada para `/dev/video2`.
+To keep the camera, inference, and control loop responsive on embedded hardware, the pipeline avoids classic I/O and compute blocking:
 
-Se você receber erros de câmera, siga estes passos diretamente na placa via SSH:
+1. **Local/compiled YOLO**: the detection backend is Ultralytics YOLO. On the UNO Q, prefer an exported/compiled model such as `yolov8n_ncnn_model`.
+2. **Asynchronous MCU communication**: servo and solenoid relay calls run in the background on a dedicated thread. The pipeline does not block waiting for board confirmation.
+3. **Asynchronous SD recording**: JPEG images and JSON metadata from detections are written on a separate writer thread, keeping real-time processing free of slow MicroSD bottlenecks.
+4. **On-demand MJPEG**: `/api/stream/mjpeg` is only consumed when a web client is watching the stream.
+5. **Panel configuration**: the **Settings** screen writes to `python/local_config.yaml`. The file `python/config.yaml` is the initial template.
 
-1. **Listar dispositivos de vídeo**:
+---
+
+## 🛠️ Configuring the USB Camera on Arduino UNO Q
+
+On some boards or systems, USB cameras may create multiple V4L2 nodes. The default webcam is mapped to `/dev/video2`.
+
+If you get camera errors, follow these steps on the board via SSH:
+
+1. **List video devices**:
   ```bash
    v4l2-ctl --list-devices
   ```
-   *Identifique o nó numérico associado à sua webcam USB real (evite os nós chamados "Qualcomm Venus", que são codecs de hardware do SoC).*
-2. **Verificar novos dispositivos USB (se necessário)**:
+   *Identify the numeric node for your actual USB webcam (avoid nodes named "Qualcomm Venus", which are SoC hardware codecs).*
+2. **Check new USB devices (if needed)**:
   ```bash
    dmesg | tail -n 50
    lsusb
   ```
-3. **Configurar o caminho**:
-  Abra **Settings** no painel web e altere `camera.device` para o dispositivo correto (ex: `"/dev/video2"`). Essa alteração é salva em `python/local_config.yaml`.
+3. **Set the device path**:
+  Open **Settings** in the web panel and change `camera.device` to the correct device (e.g. `"/dev/video2"`). The change is saved in `python/local_config.yaml`.
 
 ---
 
-## ⚡ Solucionando o Erro "Illegal Instruction" (SIGILL) do PyTorch
+## ⚡ Fixing PyTorch "Illegal Instruction" (SIGILL)
 
-Se ao iniciar o servidor você receber a mensagem `Illegal Instruction` ou `SIGILL`, significa que uma biblioteca PyTorch/Torchvision incorreta (ex: compilada com instruções CUDA de desktop ou ARMv8.1 LSE que a CPU da UNO Q não suporta) foi instalada.
+If you see `Illegal Instruction` or `SIGILL` when starting the server, an incorrect PyTorch/Torchvision build was installed (e.g. compiled with desktop CUDA or ARMv8.1 LSE instructions that the UNO Q CPU does not support).
 
-Para resolver, ative o ambiente virtual e force a reinstalação de compilações exclusivas para CPU:
+To fix it, activate the virtual environment and force a CPU-only reinstall:
 
 ```bash
 cd python
@@ -52,41 +52,43 @@ pip install "torch==2.1.2" "torchvision==0.16.2" --index-url https://download.py
 
 ---
 
-## 🧠 YOLO: Exportando para NCNN
+## 🧠 YOLO: Exporting to NCNN
 
-Modelos `.pt` puros do PyTorch são pesados para o UNO Q. Para reduzir uso de CPU e melhorar a taxa de quadros, exporte o modelo para **NCNN**, otimizado para ARM:
+Plain PyTorch `.pt` models are heavy on the UNO Q. To reduce CPU usage and improve frame rate, export the model to **NCNN**, optimized for ARM:
 
-1. Na placa, execute:
+1. On the board, run:
   ```bash
    yolo export model=yolov8n.pt format=ncnn imgsz=320
   ```
-2. Isso criará uma pasta chamada `yolov8n_ncnn_model/`.
-3. Copie essa pasta para o diretório `python/` se ela tiver sido criada em outro local.
-4. Abra o painel web em **Settings > YOLO > Modell** e coloque:
+2. This creates a folder named `yolov8n_ncnn_model/`.
+3. Copy that folder into `python/` if it was created elsewhere.
+4. Open the web panel under **Settings > YOLO > Modell** and set:
   ```yaml
    yolov8n_ncnn_model
   ```
-5. Salve. O Settings grava a alteração em `python/local_config.yaml`. Se o pipeline já estiver rodando, pare e inicie novamente caso o modelo carregado não seja trocado automaticamente.
+5. Save. Settings writes the change to `python/local_config.yaml`. If the pipeline is already running, stop and start it again if the loaded model is not swapped automatically.
 
 ---
 
-## 🏃 Como Iniciar o Projeto
+## 🏃 Getting Started
 
-### 1. Firmware do MCU (Arduino UNO Q)
+### 1. MCU firmware (Arduino UNO Q)
 
-- Abra o Arduino IDE no PC e configure a placa para **Arduino UNO Q** (core Zephyr).
-- Certifique-se de instalar a biblioteca **Arduino_RouterBridge**.
-- Faça o upload do arquivo `arduino/servo_serial/servo_serial.ino` para o MCU da placa.
-- O sketch expõe `set_servo_angles`, `detection_solenoid_pulse` e `pigeon_ping` via Bridge. O relé do solenoide usa o pino D7.
-- Certifique-se de que o serviço `arduino-router` está ativo no Linux da placa:
+- Open the Arduino IDE on your PC and set the board to **Arduino UNO Q** (Zephyr core).
+- Install the **Arduino_RouterBridge** library.
+- Upload `arduino/servo_serial/servo_serial.ino` to the board MCU.
+- The sketch exposes `set_servo_angles`, `detection_solenoid_pulse`, and `pigeon_ping` via Bridge. The solenoid relay uses pin D7.
+- Ensure the `arduino-router` service is active on the board Linux side:
   ```bash
   sudo systemctl start arduino-router
   sudo systemctl enable arduino-router
   ```
 
-### 2. Backend (Servidor Python)
+For wiring, power, and pin map, see [docs/ARDUINO_HARDWARE.md](docs/ARDUINO_HARDWARE.md).
 
-No Linux do MPU (Debian):
+### 2. Backend (Python server)
+
+On the MPU Linux (Debian):
 
 ```bash
 cd python
@@ -96,11 +98,11 @@ pip install -r requirements.txt
 python -m pigeon_detection serve --host 0.0.0.0
 ```
 
-Na primeira execução, se `python/local_config.yaml` ainda não existir, ele é criado a partir de `python/config.yaml`. Depois disso, altere câmera, modelo YOLO, servos e pulso do relé pelo painel **Settings**.
+On first run, if `python/local_config.yaml` does not exist yet, it is created from `python/config.yaml`. After that, change camera, YOLO model, servos, and relay pulse from the **Settings** panel.
 
-### 3. Frontend (Painel React Web)
+### 3. Frontend (React web panel)
 
-No seu computador ou na placa:
+On your PC or on the board:
 
 ```bash
 cd web
@@ -110,10 +112,10 @@ npm run dev
 
 ---
 
-## 📋 Endpoints Principais da API (FastAPI)
+## 📋 Main API Endpoints (FastAPI)
 
-- `GET /api/status`: Estado completo do pipeline e conexões.
-- `POST /api/pipeline/start` / `stop`: Gerencia o rastreamento em tempo real.
-- `GET /api/stream/mjpeg`: Canal de transmissão de vídeo ao vivo (MJPEG).
-- `GET /api/detections`: Lista todas as imagens salvas das detecções feitas.
+- `GET /api/status`: Full pipeline and connection state.
+- `POST /api/pipeline/start` / `stop`: Start or stop real-time tracking.
+- `GET /api/stream/mjpeg`: Live video stream (MJPEG).
+- `GET /api/detections`: List all saved detection images.
 
